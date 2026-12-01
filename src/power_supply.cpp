@@ -398,6 +398,39 @@ void PowerSupply::set_output(Output output, bool enabled)
     }
 }
 
+void PowerSupply::switch_outputs(std::span<const Output> outputs, OutputAction action)
+{
+    const auto mode = read_mode();
+    for (const auto output : outputs) {
+        require_active(output, mode);
+    }
+    const bool enabled = action == OutputAction::on ||
+        (action == OutputAction::toggle && std::ranges::none_of(outputs, [&](Output output) {
+            return read_output_enabled(output);
+        }));
+    if (enabled) {
+        for (const auto output : outputs) {
+            verify_enable_limits(output);
+        }
+    }
+    verify_mode(mode);
+
+    for (const auto output : outputs) {
+        transport_.write(":OUTP:STAT " + std::string(name(output)) + (enabled ? ",ON" : ",OFF"));
+    }
+    std::string mismatched;
+    for (const auto output : outputs) {
+        if (read_output_enabled(output) != enabled) {
+            mismatched += " ";
+            mismatched += name(output);
+        }
+    }
+    verify_mode(mode);
+    if (!mismatched.empty()) {
+        throw ProtocolError("Outputs that did not confirm the requested state:" + mismatched);
+    }
+}
+
 void PowerSupply::all_outputs_off()
 {
     transport_.write(":OUTP:STAT ALL,OFF");

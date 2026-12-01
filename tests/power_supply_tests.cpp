@@ -1,5 +1,6 @@
 #include "udp3305s/power_supply.hpp"
 
+#include <array>
 #include <deque>
 #include <initializer_list>
 #include <iostream>
@@ -200,6 +201,20 @@ void blocks_mode_changes_while_an_output_is_on()
     transport.verify_complete();
 }
 
+void toggles_only_the_requested_outputs()
+{
+    ScriptedTransport transport{
+        {"*IDN?", identity}, {":SOUR:MODE?", "NORM"},
+        {":OUTP:STAT? CH1", "OFF"}, {":OUTP:STAT? CH3", "ON"}, {":SOUR:MODE?", "NORM"},
+        {":OUTP:STAT CH1,OFF"}, {":OUTP:STAT CH3,OFF"},
+        {":OUTP:STAT? CH1", "OFF"}, {":OUTP:STAT? CH3", "OFF"}, {":SOUR:MODE?", "NORM"}
+    };
+    PowerSupply supply(transport);
+    const std::array targets{Output::ch1, Output::ch3};
+    supply.switch_outputs(targets, OutputAction::toggle);
+    transport.verify_complete();
+}
+
 } // namespace
 
 int main()
@@ -212,6 +227,7 @@ int main()
         checks_output_mode_and_off_confirmation();
         verifies_coupled_settings_without_rewriting_untouched_values();
         blocks_mode_changes_while_an_output_is_on();
+        toggles_only_the_requested_outputs();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

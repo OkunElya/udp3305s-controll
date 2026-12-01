@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -14,6 +15,7 @@ namespace udp3305s {
 enum class Output { ch1 = 1, ch2 = 2, ch3 = 3, series = 5, parallel = 6 };
 enum class SupplyMode { independent, series, parallel };
 enum class Regulation { constant_voltage, constant_current };
+enum class OutputAction { on, off, toggle };
 
 [[nodiscard]] std::string_view name(Output output);
 [[nodiscard]] std::string_view name(SupplyMode mode);
@@ -96,6 +98,7 @@ public:
     [[nodiscard]] Setpoints set_setpoints(Output output, SetpointRequest request);
     void configure(Output output, const OutputSettingsRequest& request);
     void set_output(Output output, bool enabled);
+    void switch_outputs(std::span<const Output> outputs, OutputAction action);
     void all_outputs_off();
     void all_outputs_on();
     void toggle_all_outputs();

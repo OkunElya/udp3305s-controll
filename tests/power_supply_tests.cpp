@@ -172,6 +172,34 @@ void checks_output_mode_and_off_confirmation()
     parallel.verify_complete();
 }
 
+void verifies_coupled_settings_without_rewriting_untouched_values()
+{
+    ScriptedTransport transport{
+        {"*IDN?", identity}, {":SOUR:MODE?", "PARA"},
+        {":OUTP:OVP:VAL PARA,32.50"}, {":OUTP:OVP:VAL? PARA", "32.50"},
+        {":OUTP:OVP:STAT PARA,ON"}, {":OUTP:OVP:STAT? PARA", "ON"},
+        {":SOUR6:CURR 10.400"}, {":SOUR6:VOLT?", "31.00"},
+        {":SOUR6:CURR?", "10.400"}, {":SOUR:MODE?", "PARA"}
+    };
+    PowerSupply supply(transport);
+    OutputSettingsRequest request{std::nullopt, 10400, {33010, true}, {}};
+    expect_error<std::invalid_argument>([&] { supply.configure(Output::parallel, request); }, "threshold");
+    request.overvoltage.threshold = 32500;
+    supply.configure(Output::parallel, request);
+    transport.verify_complete();
+}
+
+void blocks_mode_changes_while_an_output_is_on()
+{
+    ScriptedTransport transport{
+        {"*IDN?", identity}, {":SOUR:MODE?", "SER"},
+        {":OUTP:STAT? SER", "OFF"}, {":OUTP:STAT? CH3", "ON"}
+    };
+    PowerSupply supply(transport);
+    expect_error<std::invalid_argument>([&] { supply.set_mode(SupplyMode::parallel); }, "all outputs off");
+    transport.verify_complete();
+}
+
 } // namespace
 
 int main()
@@ -182,6 +210,8 @@ int main()
         validates_limits_before_writing_and_verifies_readback();
         reports_partial_applies_and_propagates_timeouts();
         checks_output_mode_and_off_confirmation();
+        verifies_coupled_settings_without_rewriting_untouched_values();
+        blocks_mode_changes_while_an_output_is_on();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

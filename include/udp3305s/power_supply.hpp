@@ -30,6 +30,20 @@ struct SetpointRequest {
     int milliamps;
 };
 
+[[nodiscard]] SetpointRequest entry_limits(Output output);
+
+struct ProtectionRequest {
+    std::optional<int> threshold;
+    std::optional<bool> enabled;
+};
+
+struct OutputSettingsRequest {
+    std::optional<int> millivolts;
+    std::optional<int> milliamps;
+    ProtectionRequest overvoltage;
+    ProtectionRequest overcurrent;
+};
+
 struct Setpoints {
     double volts;
     double amps;
@@ -80,14 +94,21 @@ public:
     [[nodiscard]] const Identity& identity() const noexcept { return identity_; }
     [[nodiscard]] SupplyState read_state();
     [[nodiscard]] Setpoints set_setpoints(Output output, SetpointRequest request);
+    void configure(Output output, const OutputSettingsRequest& request);
     void set_output(Output output, bool enabled);
     void all_outputs_off();
+    void all_outputs_on();
+    void toggle_all_outputs();
+    void set_mode(SupplyMode mode);
 
 private:
     [[nodiscard]] SupplyMode read_mode();
     [[nodiscard]] Setpoints read_setpoints(Output output);
     [[nodiscard]] bool read_output_enabled(Output output);
     [[nodiscard]] OutputState read_output(Output output);
+    [[nodiscard]] Setpoints apply_setpoints(Output output, const OutputSettingsRequest& request, SupplyMode mode);
+    void apply_protection(Output output, std::string_view kind, const ProtectionRequest& request, int digits);
+    void verify_enable_limits(Output output);
     void verify_mode(SupplyMode expected);
 
     ScpiTransport& transport_;

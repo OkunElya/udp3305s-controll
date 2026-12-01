@@ -22,13 +22,13 @@ constexpr std::string_view usage = R"(Usage: udp3305s_cli [--device PATH] COMMAN
 
   list                          List matching Linux USBTMC device nodes
   status                        Report instrument identity and output state
-  set CH1|CH2|CH3 VOLTS AMPS      Apply and verify both setpoints
+  set CHANNEL VOLTS AMPS         Apply and verify both setpoints
   output CHANNEL on|off         Set and verify one output
   all-off                       Turn off and verify all controllable outputs
   --help                        Show this help
 
 Setpoint arguments are decimal values in volts and amps.
-SER and PARA are accepted for output off in their respective modes.
+Channels: CH1, CH2, CH3, SER (series), PARA (parallel).
 )";
 
 std::filesystem::path select_device(const std::filesystem::path& requested)

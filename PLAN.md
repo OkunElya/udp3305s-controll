@@ -4,17 +4,17 @@ The proposed first release is a standalone C++ Dear ImGui application for one US
 
 ## What the hardware and API support
 
-The PC connects to the rear USB Device port. On the connected Linux host, the instrument’s USB product string is `UNI-T DC Power Supply`, with VID:PID `0483:5740`. Its interface descriptor identifies USBTMC and Linux binds it to `usbtmc`. The programming manual specifies newline-terminated SCPI over that interface. USB enumeration verified the transport. The exact model, firmware, access to the device node as a regular user, and SCPI responses still need a live session. [UNI-T programming manual, p. 5][scpi-usb]
+The PC connects to the rear USB Device port. On the connected Linux host, the instrument’s USB product string is `UNI-T DC Power Supply`, with VID:PID `0483:5740`. Its interface descriptor identifies USBTMC and Linux binds it to `usbtmc`. A live SCPI session as a regular user identified the UDP3305S-E and firmware 2.00 and confirmed the query framing. [UNI-T programming manual, p. 5][scpi-usb]
 
 | Output | Proposed first-release limits | Control |
 | --- | --- | --- |
-| CH1, CH2 | 0–30 V, 0–5 A each | Independent setpoints, output switching, measurements and protection |
+| CH1, CH2 | 0–33 V, 0–5.2 A each | Independent setpoints, output switching, measurements and protection |
 | CH3 | 0–6 V, 0–3 A | Independent setpoints, output switching, measurements and protection in all supply modes |
-| Series | 0–60 V, 0–5 A | CH1 and CH2 form one logical output |
-| Parallel | 0–30 V, 0–10 A | CH1 and CH2 form one logical output |
+| Series | Pending verification | CH1 and CH2 form one logical output |
+| Parallel | Pending verification | CH1 and CH2 form one logical output |
 | CH4 | Fixed 5 V USB output, rated 2 A | Reference label only. The published SCPI output and measurement commands address CH1–CH3, series and parallel |
 
-Use the model’s 10 mV voltage and 1 mA current resolution for nominal setpoints. UNI-T’s current product listing rates CH1 and CH2 at 30 V each, while the user manual also lists 32 V ratings and higher maxima. The proposed entry limits follow the current listing pending verification of the connected unit. Readbacks outside the proposed entry limits remain visible at their reported values. Verify series and parallel limits, steps and terminal labels against the unit before enabling those controls. [UNI-T UDP3305S-E specifications][model] [UNI-T user manual, pp. 5–7 and 16–19][user-manual] [UNI-T programming manual, pp. 16–19][scpi-output]
+Use the model’s 10 mV voltage and 1 mA current resolution for nominal setpoints. The owner specified 33 V and 5.2 A as the independent CH1 and CH2 entry limits for this unit. Readbacks outside the entry limits remain visible at their reported values. Verify series and parallel limits, steps and terminal labels against the unit before enabling combined-output setpoint writes. [UNI-T UDP3305S-E specifications][model] [UNI-T user manual, pp. 5–7 and 16–19][user-manual] [UNI-T programming manual, pp. 16–19][scpi-output]
 
 ## First-release workflows
 
@@ -48,16 +48,14 @@ Sources for the feature map are the command families in the programming manual, 
 
 ## Build and verification
 
-- Propose a Linux desktop build first, using the observed kernel USBTMC driver and a dedicated transport module. Use a single root CMake project with target `udp3305s_control`, C++20, and Dear ImGui with GLFW and OpenGL. Propose pinning and vendoring redistributable GUI dependencies for an offline build with the host compiler, CMake and desktop development libraries installed. The app uses OS USB and graphics support. The supplied `UNI-T SDK/` stays a local reference. [Linux USBTMC interface][linux-tmc] [GLFW build requirements][glfw]
+- Target Linux first, using the kernel USBTMC driver and a dedicated transport module. Defer Windows. Use a single root CMake project, C++20, and Dear ImGui with GLFW and OpenGL for the desktop target `udp3305s_control`. Pin and vendor Dear ImGui and redistributable GUI dependencies for an offline build. Deliver a single runnable Linux executable using the host’s USB and graphics support. The supplied `UNI-T SDK/` stays a local reference. [Linux USBTMC interface][linux-tmc] [GLFW build requirements][glfw]
 - Keep the UI, instrument command/state logic and USB transport separate. Use a simulated transport to exercise the UI, parsing and error paths without bench access. Keep build artifacts, captures and experiments under the ignored `.scratch/` directory.
 - Start the implementation phase with a read-only bench check of `*IDN?`, operating mode, output states, setpoints, measurements and protection. Verify normal-user access, framing and timeout recovery. Follow with supervised low-voltage tests of setpoint readback, output switching, OVP/OCP reporting, front-panel changes, all-off and unplug/reconnect. Validate the coupled modes against the unit separately.
 - Commit the build and simulator, real transport, channel-control UI, and verified mode/protection work in reviewable increments. Each increment should build and keep any available control usable.
 
-## Decisions for review
+## Communication milestone
 
-1. Should the first release target the connected Linux PC, Windows, or both?
-2. Does self-contained mean an offline-buildable checkout with no UNI-T or NI-VISA runtime, a portable executable or package for another PC, or both?
-3. Should the first release include any of the later features, such as list/delayer, presets, or measurement graphs and CSV?
+Deliver the Linux USBTMC transport and typed instrument API with a small CMake-built CLI that reports the supply’s state. Verify setpoints and output switching on the connected supply. Leave system settings alone. The GUI, desktop packaging and optional features follow this milestone.
 
 [model]: https://uni-trendus.com/products/udp3305s-e
 [series]: https://instruments.uni-trend.com.cn/cate/98.html

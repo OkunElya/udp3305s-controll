@@ -1,13 +1,35 @@
 # UDP3305S-E controller
 
-The Linux communication milestone provides a C++ library and a command-line executable for the UNI-T UDP3305S-E. See [PLAN.md](PLAN.md) for the Dear ImGui desktop scope.
+The project contains a Dear ImGui desktop prototype and a C++ communication library with a command-line executable for the UNI-T UDP3305S-E. See [PLAN.md](PLAN.md) for the desktop scope.
 
-## Build offline
+## Run the desktop prototype
+
+The prototype uses sample channel readings. Setpoint edits, protection changes and output buttons update only the prototype.
+
+Build with CMake 3.20 or newer, C and C++20 compilers, and OpenGL and desktop development headers. The default GLFW build enables X11 and Wayland. On Debian or Ubuntu, the desktop build dependencies include `libgl-dev`, `xorg-dev`, `libwayland-dev`, `libxkbcommon-dev` and `pkg-config`. Use `-DGLFW_BUILD_WAYLAND=OFF` for an X11-only build or `-DGLFW_BUILD_X11=OFF` for a Wayland-only build. Dear ImGui and GLFW sources are vendored for offline builds.
+
+```sh
+cmake -S . -B .scratch/gui-build -DCMAKE_BUILD_TYPE=Release
+cmake --build .scratch/gui-build --target udp3305s_control
+.scratch/gui-build/udp3305s_control
+```
+
+Click the minus button to collapse a channel and click its vertical bar to reopen it. OVP and OCP stay visible whenever a channel is expanded. To edit a value, type it or focus the field and use the mouse wheel. Hold Shift for tenfold steps and use Apply or Enter to commit the local draft. Pin keeps the window above others on X11.
+
+Install the prototype as a single executable with embedded dependency notices.
+
+```sh
+cmake --install .scratch/gui-build --component prototype --prefix "$PWD/.scratch/prototype"
+```
+
+The executable uses the host’s desktop and OpenGL runtime. Pass `--licenses` to print the embedded notices.
+
+## Build the CLI offline
 
 Use CMake 3.20 or newer, a C++20 compiler and Linux userspace headers. The CLI uses the kernel USBTMC driver and the platform C++ runtime.
 
 ```sh
-cmake -S . -B .scratch/build
+cmake -S . -B .scratch/build -DUDP3305S_BUILD_GUI=OFF
 cmake --build .scratch/build --target udp3305s_cli
 ```
 

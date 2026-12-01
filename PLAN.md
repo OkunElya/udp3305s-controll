@@ -57,6 +57,10 @@ Sources for the feature map are the command families in the programming manual, 
 
 Deliver the Linux USBTMC transport and typed instrument API with a small CMake-built CLI that reports the supply’s state. Verify setpoints and output switching on the connected supply. Leave system settings alone. The GUI, desktop packaging and optional features follow this milestone.
 
+## Desktop layout prototype
+
+Use the channel-card concept's side-by-side layout with thin dividers. Keep protection controls open on each expanded channel. A collapsed channel becomes a narrow vertical bar with its name and output state, and the window resizes to fit. The prototype uses local sample data and UI-only interactions.
+
 [model]: https://uni-trendus.com/products/udp3305s-e
 [series]: https://instruments.uni-trend.com.cn/cate/98.html
 [scpi-usb]: https://storage.googleapis.com/uni-tdocuments/Library/UDP3000S%20Series%20DC%20Power%20Supplies%20-%20Programming%20Manual.pdf#page=5

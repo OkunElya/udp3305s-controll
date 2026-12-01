@@ -20,6 +20,11 @@ target_compile_options(udp3305s_cli PRIVATE -Wall -Wextra -Wpedantic)
 
 install(TARGETS udp3305s_cli RUNTIME DESTINATION bin)
 
+option(UDP3305S_BUILD_GUI "Build the desktop prototype" ON)
+if(UDP3305S_BUILD_GUI)
+    add_subdirectory(src/gui)
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
     add_executable(udp3305s_tests tests/power_supply_tests.cpp)

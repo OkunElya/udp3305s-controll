@@ -1,0 +1,6 @@
+#pragma once
+
+inline constexpr char third_party_licenses[] = R"licenses(Dear ImGui
+@imgui_license@
+GLFW
+@glfw_license@)licenses";

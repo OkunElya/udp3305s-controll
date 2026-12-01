@@ -1,0 +1,126 @@
+#include "dashboard.hpp"
+#include "licenses.hpp"
+
+#include "imgui_impl_glfw.h"
+#include "imgui_impl_opengl3.h"
+
+#include <GLFW/glfw3.h>
+
+#include <cstdio>
+#include <string_view>
+
+namespace {
+
+void report_glfw_error(int code, const char* description)
+{
+    std::fprintf(stderr, "GLFW error %d: %s\n", code, description);
+}
+
+void run(GLFWwindow* window)
+{
+    auto dashboard = prototype::Dashboard{};
+    const bool pin_supported = glfwGetPlatform() == GLFW_PLATFORM_X11;
+    const auto background = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
+    bool pinned = false;
+    bool shown = false;
+
+    while (!glfwWindowShouldClose(window)) {
+        glfwPollEvents();
+        if (glfwGetWindowAttrib(window, GLFW_ICONIFIED)) {
+            glfwWaitEventsTimeout(0.1);
+            continue;
+        }
+
+        ImGui_ImplOpenGL3_NewFrame();
+        ImGui_ImplGlfw_NewFrame();
+        ImGui::NewFrame();
+        const auto desired = prototype::draw(dashboard, pin_supported);
+        ImGui::Render();
+
+        int width = 0;
+        int height = 0;
+        glfwGetFramebufferSize(window, &width, &height);
+        glViewport(0, 0, width, height);
+        glClearColor(background.x, background.y, background.z, background.w);
+        glClear(GL_COLOR_BUFFER_BIT);
+        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        glfwSwapBuffers(window);
+
+        int window_width = 0;
+        int window_height = 0;
+        glfwGetWindowSize(window, &window_width, &window_height);
+        const int desired_width = static_cast<int>(desired.x);
+        const int desired_height = static_cast<int>(desired.y);
+        if (window_width != desired_width || window_height != desired_height) {
+            glfwSetWindowSize(window, desired_width, desired_height);
+        }
+        if (!shown) {
+            glfwShowWindow(window);
+            shown = true;
+        }
+        if (pinned != dashboard.pinned) {
+            pinned = dashboard.pinned;
+            glfwSetWindowAttrib(window, GLFW_FLOATING, pinned ? GLFW_TRUE : GLFW_FALSE);
+        }
+        glfwWaitEventsTimeout(1.0 / 60.0);
+    }
+}
+
+} // namespace
+
+int main(int argc, char* argv[])
+{
+    if (argc == 2 && std::string_view(argv[1]) == "--licenses") {
+        std::fputs(third_party_licenses, stdout);
+        return 0;
+    }
+    if (argc != 1) {
+        std::fputs("Usage: udp3305s_control [--licenses]\n", stderr);
+        return 1;
+    }
+
+    glfwSetErrorCallback(report_glfw_error);
+    if (!glfwInit()) {
+        return 1;
+    }
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
+    glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
+    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    auto* window = glfwCreateWindow(580, 252, "UDP3305S-E", nullptr, nullptr);
+    if (window == nullptr) {
+        glfwTerminate();
+        return 1;
+    }
+    glfwMakeContextCurrent(window);
+    glfwSwapInterval(1);
+
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    auto& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.LogFilename = nullptr;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    io.Fonts->AddFontDefaultVector();
+    prototype::set_compact_style();
+
+    const bool platform_ready = ImGui_ImplGlfw_InitForOpenGL(window, true);
+    const bool renderer_ready = platform_ready && ImGui_ImplOpenGL3_Init("#version 130");
+    if (renderer_ready) {
+        const float window_scale = ImGui_ImplGlfw_GetContentScaleForWindow(window);
+        const float scale = window_scale > 0.0f ? window_scale : 1.0f;
+        ImGui::GetStyle().ScaleAllSizes(scale);
+        ImGui::GetStyle().FontScaleDpi = scale;
+        run(window);
+        ImGui_ImplOpenGL3_Shutdown();
+    } else {
+        std::fputs("Could not initialize the desktop rendering backend.\n", stderr);
+    }
+    if (platform_ready) {
+        ImGui_ImplGlfw_Shutdown();
+    }
+    ImGui::DestroyContext();
+    glfwDestroyWindow(window);
+    glfwTerminate();
+    return renderer_ready ? 0 : 1;
+}

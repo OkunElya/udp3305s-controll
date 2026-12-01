@@ -298,6 +298,7 @@ void Dashboard::toggle_lock(Channel& channel)
         target.edited_at.reset();
     };
     const bool locked = !channel.locked;
+    shortcuts.lock_changed(channel, editor);
     if (channel.id == Output::ch3) {
         set(channel, locked);
         return;

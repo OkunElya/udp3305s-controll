@@ -65,14 +65,19 @@ float lock_width()
     return std::ceil(ImGui::GetFontSize() * 0.8f);
 }
 
-void draw_lock_at(ImVec2 pos, ImVec4 color)
+void draw_lock_at(ImVec2 pos, ImVec4 color, bool locked)
 {
     const float size = lock_width();
     const auto ink = ImGui::GetColorU32(color);
     auto* draw = ImGui::GetWindowDrawList();
-    draw->AddRect({pos.x + size * 0.22f, pos.y}, {pos.x + size * 0.78f, pos.y + size * 0.65f},
-        ink, size * 0.23f);
-    draw->AddRectFilled({pos.x, pos.y + size * 0.42f},
+    const float top = pos.y + size * 0.33f;
+    if (locked) {
+        draw->PathLineTo({pos.x + size * 0.23f, pos.y + size * 0.72f});
+    }
+    draw->PathArcTo({pos.x + size * 0.5f, top}, size * 0.27f, IM_PI, 2.0f * IM_PI);
+    draw->PathLineTo({pos.x + size * 0.77f, pos.y + size * 0.72f});
+    draw->PathStroke(ink, std::max(1.0f, size * 0.10f));
+    draw->AddRectFilled({pos.x, pos.y + size * 0.55f},
         {pos.x + size, pos.y + size}, ink, 1.0f);
 }
 
@@ -80,7 +85,55 @@ void draw_lock(ImVec4 color)
 {
     const auto pos = ImGui::GetCursorScreenPos();
     ImGui::Dummy({lock_width(), ImGui::GetFrameHeight()});
-    draw_lock_at({pos.x, pos.y + std::floor((ImGui::GetFrameHeight() - lock_width()) * 0.5f)}, color);
+    draw_lock_at({pos.x, pos.y + std::floor((ImGui::GetFrameHeight() - lock_width()) * 0.5f)}, color, true);
+}
+
+float lock_travel()
+{
+    return std::ceil(lock_width() * 1.25f);
+}
+
+float lock_slider_width()
+{
+    return lock_width() + lock_travel() + 2.0f * ImGui::GetStyle().ItemInnerSpacing.x;
+}
+
+bool draw_lock_slider(Widgets& ui, Dashboard& dashboard, Channel& channel)
+{
+    const float height = ImGui::GetFrameHeight();
+    const float travel = lock_travel();
+    const auto start = ImGui::GetCursorScreenPos();
+    const bool interactive = dashboard.can_control() && !ui.menu_open;
+    ImGui::BeginDisabled(!interactive);
+    ImGui::InvisibleButton("##lock-slide", {lock_slider_width(), height});
+    ui.observe();
+    const bool held = interactive && ImGui::IsItemActive();
+    const bool hovered = interactive && ImGui::IsItemHovered();
+    const float delta = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0.0f).x;
+    const bool released = ImGui::IsItemDeactivated() && ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+    if (interactive && released && ImGui::IsWindowFocused() && !ImGui::GetIO().AppFocusLost &&
+        (channel.locked ? -delta : delta) >= travel * 0.8f) {
+        dashboard.toggle_lock(channel);
+    }
+
+    ImVec4 ink = channel.locked ? ui.colors.current_limited : ImGui::GetStyleColorVec4(ImGuiCol_Text);
+    if (hovered || held) {
+        const auto track = ImGui::GetColorU32({0.91f, 0.92f, 0.94f, 1.0f});
+        ImGui::GetWindowDrawList()->AddRectFilled({start.x, start.y + 1.0f},
+            {start.x + lock_slider_width(), start.y + height - 1.0f}, track, height * 0.5f);
+        ink = {0.0f, 0.0f, 0.0f, 1.0f};
+    } else if (!channel.locked) {
+        ink.w *= 0.28f;
+    }
+    const float offset = std::clamp((channel.locked ? travel : 0.0f) + (held ? delta : 0.0f), 0.0f, travel);
+    draw_lock_at({start.x + ImGui::GetStyle().ItemInnerSpacing.x + offset,
+                     start.y + std::floor((height - lock_width()) * 0.5f)},
+        ink, channel.locked && !held);
+    ImGui::EndDisabled();
+    if (!held) {
+        ImGui::SetItemTooltip(channel.locked ? "Slide left to unlock %s" : "Slide right to lock %s", channel.name);
+    }
+    return held;
 }
 
 void same_line_at_right(float row_start, float row_width, float item_width)
@@ -269,11 +322,8 @@ void draw_channel(Widgets& ui, Dashboard& dashboard, Channel& channel, float wid
             ImGui::GetColorU32(ui.colors.selected_channel), style.FrameRounding);
     }
     ImGui::TextUnformatted(channel.name);
-    if (channel.locked) {
-        ImGui::SameLine();
-        draw_lock(ui.colors.current_limited);
-        ImGui::SetItemTooltip("Locked. Select %s and press Shift+L to unlock.", channel.name);
-    }
+    ImGui::SameLine();
+    const bool lock_held = draw_lock_slider(ui, dashboard, channel);
     const float segment_width = std::ceil(std::max(button_width("CV"), button_width("CC")));
     same_line_at_right(start.x, width, 2.0f * segment_width + style.ItemSpacing.x + button_width("-"));
     const bool show_regulation = dashboard.has_state() && channel.output_on &&
@@ -315,7 +365,7 @@ void draw_channel(Widgets& ui, Dashboard& dashboard, Channel& channel, float wid
     }
     ImGui::EndDisabled();
 
-    const bool blocked = !dashboard.can_control() || channel.locked || invalid_draft(channel, editor);
+    const bool blocked = !dashboard.can_control() || channel.locked || lock_held || invalid_draft(channel, editor);
     same_line_at_right(start.x, width, ImGui::GetFrameHeight() + style.ItemSpacing.x + button_width("Apply"));
     ImGui::BeginDisabled(!dashboard.can_control() || channel.locked);
     draw_auto_apply(ui, dashboard, channel, now, blocked);
@@ -331,8 +381,11 @@ void draw_channel(Widgets& ui, Dashboard& dashboard, Channel& channel, float wid
 
 void draw_rail(Widgets& ui, Dashboard& dashboard, Channel& channel, float width, float height, double now)
 {
+    const auto start = ImGui::GetCursorScreenPos();
+    ImGui::SetCursorScreenPos({start.x + std::floor((width - lock_slider_width()) * 0.5f), start.y});
+    const bool lock_held = draw_lock_slider(ui, dashboard, channel);
     advance_auto_apply(dashboard, channel, now,
-        !dashboard.can_control() || channel.locked || invalid_draft(channel, dashboard.editor));
+        !dashboard.can_control() || channel.locked || lock_held || invalid_draft(channel, dashboard.editor));
     std::array<char, 32> label;
     const bool on = dashboard.has_state() && channel.output_on;
     const char* regulation = channel.regulation == Regulation::constant_current ? "CC" : "CV";
@@ -340,16 +393,10 @@ void draw_rail(Widgets& ui, Dashboard& dashboard, Channel& channel, float width,
         !dashboard.has_state() ? "--" : on ? "ON\n" : "OFF", on ? regulation : "");
     ImGui::PushStyleColor(ImGuiCol_Button, dashboard.shortcuts.selected(channel) ?
         ui.colors.selected_channel : ImVec4(0, 0, 0, 0));
-    if (ui.button(label.data(), {width, height})) {
+    if (ui.button(label.data(), {width, height - ImGui::GetFrameHeightWithSpacing()})) {
         channel.collapsed = false;
     }
     ImGui::PopStyleColor();
-    if (channel.locked) {
-        const auto min = ImGui::GetItemRectMin();
-        const auto max = ImGui::GetItemRectMax();
-        const auto pad = ImGui::GetStyle().FramePadding;
-        draw_lock_at({max.x - lock_width() - pad.x, min.y + pad.y}, ui.colors.current_limited);
-    }
     ImGui::SetItemTooltip("Expand %s", channel.name);
 }
 
@@ -654,14 +701,14 @@ DrawResult draw(Dashboard& dashboard, bool pin_supported)
     const float channel_width = std::max(readout_width + style.ItemSpacing.x + power_width, actions_width);
     const float dividers = (count - 1) * 2.0f * style.CellPadding.x;
     const float toolbar = toolbar_width(dashboard.shortcuts.context(), dashboard, ImGui::GetTime());
-    const float rail_width = std::max(button_width("Out1"),
+    const float rail_width = std::max(std::max(button_width("Out1"), lock_slider_width()),
         (toolbar - dividers - expanded * channel_width) / std::max(1.0f, float(count - expanded)));
     const float width = std::max(toolbar,
         expanded * channel_width + (count - expanded) * rail_width + dividers);
     const float body_height = expanded > 0
         ? 6.0f * ImGui::GetFrameHeightWithSpacing() + readout_height +
             ImGui::GetTextLineHeightWithSpacing() + style.ItemSpacing.y
-        : 4.0f * ImGui::GetTextLineHeightWithSpacing();
+        : ImGui::GetFrameHeightWithSpacing() + 4.0f * ImGui::GetTextLineHeightWithSpacing();
 
     Widgets ui{dashboard.preferences.theme == Theme::dark ? dark : light, false, menu_open};
     const bool close = draw_toolbar(ui, dashboard, pin_supported, width);

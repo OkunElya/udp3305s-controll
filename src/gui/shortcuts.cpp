@@ -50,6 +50,15 @@ void Shortcuts::reset()
     field_.reset();
 }
 
+void Shortcuts::lock_changed(const Channel& channel, DigitEditor& editor)
+{
+    if (channel_ == &channel) {
+        field_.reset();
+        step_ = Step::channel;
+        leave_field(editor);
+    }
+}
+
 void Shortcuts::select_field(Channel& channel, Setting field)
 {
     channel_ = &channel;
@@ -312,9 +321,6 @@ void Shortcuts::process(Dashboard& dashboard, bool menu_open)
                 }
                 if (key == ImGuiKey_L && (modifiers_ & ImGuiMod_Shift) && channel_ && step_ != Step::output) {
                     dashboard.toggle_lock(*channel_);
-                    field_.reset();
-                    step_ = Step::channel;
-                    leave_field(dashboard.editor);
                 } else if (key >= ImGuiKey_A && key <= ImGuiKey_Z) {
                     character(dashboard, static_cast<char>('A' + key - ImGuiKey_A));
                 } else if (key == ImGuiKey_Escape && back(dashboard)) {

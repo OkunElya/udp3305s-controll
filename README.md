@@ -42,7 +42,7 @@ Press the keys in order. On a Russian layout, press the keys at the correspondin
 
 Type `CH1VPD` and press Enter to disable Out1’s overvoltage protection. Type `CH1C2` and press Enter to set Out1’s current limit to 2 A. With Out1 still selected, `C` can start another current edit.
 
-A locked output keeps its current state. Its controls are disabled, and the toolbar names any locked output that a command skips. This applies to **All off** and all-output shortcuts. Mode changes require the coupled outputs to be unlocked.
+Slide a channel’s padlock right to lock it or left to unlock it, then release. A locked output keeps its current state. Its controls are disabled, and the toolbar names any locked output that a command skips. This applies to **All off** and all-output shortcuts. Mode changes require the coupled outputs to be unlocked.
 
 Install the controller as a single executable with embedded dependency notices.
 

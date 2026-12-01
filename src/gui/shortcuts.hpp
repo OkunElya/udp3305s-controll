@@ -7,6 +7,7 @@ namespace prototype {
 
 struct Channel;
 struct Dashboard;
+struct DigitEditor;
 
 enum class Setting { voltage, current, ovp, ocp };
 
@@ -19,6 +20,7 @@ class Shortcuts {
 public:
     void process(Dashboard& dashboard, bool menu_open);
     void reset();
+    void lock_changed(const Channel& channel, DigitEditor& editor);
     void select_output(Channel& channel);
     void select_field(Channel& channel, Setting field);
     [[nodiscard]] ShortcutContext context() const;

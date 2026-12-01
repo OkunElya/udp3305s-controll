@@ -108,41 +108,43 @@ void draw_readings(const Channel& channel)
     ImGui::PopFont();
 }
 
-bool segment(Widgets& ui, const char* label, bool selected, ImVec2 size = {})
+bool segment(Widgets& ui, const char* label, bool selected)
 {
     if (selected) {
         ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
     }
-    const bool clicked = ui.button(label, size);
+    const bool clicked = ui.button(label);
     if (selected) {
         ImGui::PopStyleColor();
     }
     return clicked;
 }
 
-void draw_regulation(Widgets& ui, Channel& channel)
+void draw_regulation(Regulation regulation, float segment_width)
 {
-    const float side = ImGui::GetFrameHeight();
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
+    const auto start = ImGui::GetCursorScreenPos();
+    const float height = ImGui::GetFrameHeight();
+    ImGui::Dummy({2.0f * segment_width, height});
+
+    auto* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(start, {start.x + 2.0f * segment_width, start.y + height},
+        ImGui::GetColorU32(ImGuiCol_FrameBg));
+    const float selected_x = start.x + (regulation == Regulation::cc ? segment_width : 0.0f);
+    draw->AddRectFilled({selected_x, start.y}, {selected_x + segment_width, start.y + height},
+        ImGui::GetColorU32(ImGuiCol_ButtonActive));
+
     for (const auto mode : {Regulation::cv, Regulation::cc}) {
         const bool cv = mode == Regulation::cv;
-        const bool selected = channel.regulation == mode;
-        if (selected) {
-            ImGui::PushStyleColor(ImGuiCol_Text, cv ? active : current_limited);
-        }
-        const bool clicked = segment(ui, cv ? "CV" : "CC", selected, {side, side});
-        if (selected) {
-            ImGui::PopStyleColor();
-        }
-        if (clicked) {
-            channel.regulation = mode;
-        }
-        ImGui::SetItemTooltip(cv ? "Simulate constant voltage" : "Simulate constant current");
-        if (cv) {
-            ImGui::SameLine(0, 0.0f);
-        }
+        const char* label = cv ? "CV" : "CC";
+        const auto text_size = ImGui::CalcTextSize(label);
+        const ImVec2 text_pos{
+            start.x + (cv ? 0.0f : segment_width) + std::floor((segment_width - text_size.x) / 2.0f),
+            start.y + std::floor((height - text_size.y) / 2.0f)};
+        const auto color = regulation == mode
+            ? ImGui::GetColorU32(cv ? active : current_limited)
+            : ImGui::GetColorU32(ImGuiCol_Text);
+        draw->AddText(text_pos, color, label);
     }
-    ImGui::PopStyleVar();
 }
 
 float advance_auto_apply(Channel& channel, double now, bool blocked = false)
@@ -201,8 +203,9 @@ void draw_channel(Widgets& ui, Dashboard& dashboard, Channel& channel, float wid
             ImGui::GetColorU32(selected_channel), style.FrameRounding);
     }
     ImGui::TextUnformatted(channel.name);
-    same_line_at_right(start.x, width, 2.0f * ImGui::GetFrameHeight() + style.ItemSpacing.x + button_width("-"));
-    draw_regulation(ui, channel);
+    const float segment_width = std::ceil(std::max(button_width("CV"), button_width("CC")));
+    same_line_at_right(start.x, width, 2.0f * segment_width + style.ItemSpacing.x + button_width("-"));
+    draw_regulation(channel.regulation, segment_width);
     ImGui::SameLine();
     if (ui.button("-")) {
         channel.collapsed = true;

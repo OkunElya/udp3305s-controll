@@ -18,7 +18,7 @@ Drag any part of the window without a control to move it. Use the minus button t
 
 Click a digit and scroll to adjust that place. Clicking the field label restores the last selected place for its unit. Voltage fields share one remembered place and current fields share another across outputs and modes. Left and Right choose a digit, and Up and Down adjust it. Typing a numeral replaces the selected digit. Use Ctrl+A to select the whole value and type a replacement. Ctrl+C and Ctrl+V copy and paste whole values.
 
-Use Apply or Enter to commit the local draft. Each output has an auto-apply checkbox beside Apply. Its fill tracks two seconds without edits before committing. IND, PAR and SER switch the simulated output layout, and CV and CC switch each output's simulated regulation state. Pin keeps the window above others on X11.
+Use Apply or Enter to commit the local draft. Each output has an auto-apply checkbox beside Apply. Its fill tracks two seconds without edits before committing. IND, PAR and SER switch the simulated output layout. CV and CC show each output's simulated regulation state. Pin keeps the window above others on X11.
 
 ### Key sequences
 

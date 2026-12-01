@@ -2,6 +2,14 @@
 
 The project contains a Dear ImGui desktop controller, a C++ communication library and a command-line executable for the UNI-T UDP3305S-E. See [PLAN.md](PLAN.md) for the desktop scope.
 
+## Screenshots
+
+Both screenshots show the controller in Demo mode.
+
+![Dark theme with all three outputs expanded](docs/screenshots/dark-independent.png)
+
+![Light theme showing a locked, collapsed Out1 and a selected Out2 current-limit digit](docs/screenshots/light-compact.png)
+
 ## Run the desktop controller
 
 Build with CMake 3.20 or newer, C and C++20 compilers, and OpenGL and desktop development headers. The default GLFW build enables X11 and Wayland. On Debian or Ubuntu, the desktop build dependencies include `libgl-dev`, `xorg-dev`, `libwayland-dev`, `libxkbcommon-dev` and `pkg-config`. Use `-DGLFW_BUILD_WAYLAND=OFF` for an X11-only build or `-DGLFW_BUILD_X11=OFF` for a Wayland-only build. Dear ImGui and GLFW sources are vendored for offline builds.

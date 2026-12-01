@@ -36,8 +36,12 @@ struct Channel {
     bool ovp_tripped = false;
     bool ocp_tripped = false;
     bool auto_apply = false;
+    bool locked = false;
+    double lock_notice_until = 0.0;
     std::optional<double> edited_at = std::nullopt;
 
+    [[nodiscard]] std::string_view shortcut_name() const;
+    [[nodiscard]] bool reject_locked();
     [[nodiscard]] std::array<int, 6> draft() const;
     [[nodiscard]] bool dirty() const;
     [[nodiscard]] NumberField& setting(Setting field);
@@ -63,6 +67,7 @@ struct Dashboard {
     [[nodiscard]] bool request_mode(Mode next, std::optional<Output> select = {});
     void switch_output(Channel& channel, bool enabled);
     void switch_all(SwitchAll action);
+    void toggle_lock(Channel& channel);
     void apply(Channel& channel);
 
     DigitEditor editor;

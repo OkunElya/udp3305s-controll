@@ -39,6 +39,11 @@ void operate(PowerSupply& supply, SwitchAll command)
     }
 }
 
+void operate(PowerSupply& supply, const SwitchOutputs& command)
+{
+    supply.switch_outputs(command.targets, command.action);
+}
+
 void operate(PowerSupply& supply, udp3305s::SupplyMode mode)
 {
     supply.set_mode(mode);

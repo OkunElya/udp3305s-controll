@@ -35,11 +35,14 @@ Press the keys in order. On a Russian layout, press the keys at the correspondin
 | `CH1`, `CH2`, `CH3` | Select and expand Out1, Out2 or Out3. CH1 and CH2 use independent mode. CH3 works in the current mode. |
 | `CHP`, `CHS` | Switch to parallel or series and select the combined output. |
 | `V`, `C` | Select all text in the selected output’s voltage or current limit field. Arrow keys or the wheel resume digit editing at the remembered place. |
-| `VP`, `PC` | Select overvoltage or overcurrent protection. Follow with E to enable, D to disable, or T, Enter, or Space to toggle its draft checkbox. |
+| `VP`, `CP` | Select overvoltage or overcurrent protection. Follow with E to enable, D to disable, or T, Enter, or Space to toggle its draft checkbox. The older PC order also works in Independent and Series. |
 | `CH1 E`, `CH1 D`, `CH1 T` | Enable, disable, or toggle the selected output. |
-| `E`, `D`, `T` | Enable all visible outputs, disable all outputs, or turn everything off if any visible output is on and turn the visible outputs on otherwise. |
+| `E`, `D`, `T` | Use the selected channel or protection shown in the toolbar. With the selection cleared, these act on all unlocked outputs. T turns those outputs off if any of them are on and turns them on otherwise. |
+| `Shift+L` | Lock or unlock the selected output for this session. A combined output’s lock covers Out1 and Out2. |
 
 Type `CH1VPD` and press Enter to disable Out1’s overvoltage protection. Type `CH1C2` and press Enter to set Out1’s current limit to 2 A. With Out1 still selected, `C` can start another current edit.
+
+A locked output keeps its current state. Its controls are disabled, and the toolbar names any locked output that a command skips. This applies to **All off** and all-output shortcuts. Mode changes require the coupled outputs to be unlocked.
 
 Install the controller as a single executable with embedded dependency notices.
 

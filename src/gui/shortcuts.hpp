@@ -25,7 +25,7 @@ public:
     [[nodiscard]] bool selected(const Channel& channel) const { return channel_ == &channel; }
 
 private:
-    enum class Step { idle, prefix_c, output, channel, voltage, current, protection_kind, ovp, ocp };
+    enum class Step { idle, prefix_c, output, channel, voltage, current, protection_kind, use_cp, ovp, ocp };
 
     bool character(Dashboard& dashboard, char key);
     bool back(Dashboard& dashboard);
@@ -37,7 +37,7 @@ private:
     Step step_ = Step::idle;
     Channel* channel_ = nullptr;
     std::optional<Setting> field_;
-    int command_modifiers_ = 0;
+    int modifiers_ = 0;
 };
 
 } // namespace prototype

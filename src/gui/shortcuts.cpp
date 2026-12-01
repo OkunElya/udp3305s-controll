@@ -27,16 +27,6 @@ std::string_view field_label(Setting field)
     return {};
 }
 
-std::string_view channel_label(const Channel& channel)
-{
-    switch (channel.id) {
-        case Output::ch1: return "Ch1";
-        case Output::ch2: return "Ch2";
-        case Output::ch3: return "Ch3";
-        default: return channel.name;
-    }
-}
-
 void leave_field(DigitEditor& editor)
 {
     editor.clear();
@@ -87,13 +77,19 @@ ShortcutContext Shortcuts::context() const
         return {};
     }
     if (step_ == Step::protection_kind) {
-        return {channel_label(*channel_), "Protection"};
+        return {channel_->shortcut_name(), "Protection"};
     }
-    return {channel_label(*channel_), field_ ? field_label(*field_) : std::string_view{}};
+    if (step_ == Step::use_cp) {
+        return {channel_->shortcut_name(), "Use CP"};
+    }
+    return {channel_->shortcut_name(), field_ ? field_label(*field_) : std::string_view{}};
 }
 
 void Shortcuts::focus_field(Dashboard& dashboard, Setting field)
 {
+    if (channel_->reject_locked()) {
+        return;
+    }
     field_ = field;
     channel_->collapsed = false;
     dashboard.editor.select_all(channel_->setting(field), true);
@@ -116,6 +112,9 @@ void Shortcuts::output_key(Dashboard& dashboard, char key)
         step_ = Step::idle;
         return;
     }
+    if (channel_) {
+        channel_->lock_notice_until = 0.0;
+    }
     select_output(dashboard.output(target));
 
     leave_field(dashboard.editor);
@@ -137,29 +136,44 @@ bool Shortcuts::channel_key(Dashboard& dashboard, char key)
 
 void Shortcuts::act_on_target(Dashboard& dashboard, char action)
 {
-    if (step_ == Step::channel) {
-        dashboard.switch_output(*channel_, next_state(channel_->output_on, action));
-    } else {
-        auto& enabled = step_ == Step::ovp ? channel_->ovp_enabled : channel_->ocp_enabled;
+    step_ = Step::idle;
+    if (channel_->reject_locked()) {
+        return;
+    }
+    if (field_ == Setting::ovp || field_ == Setting::ocp) {
+        auto& enabled = field_ == Setting::ovp ? channel_->ovp_enabled : channel_->ocp_enabled;
         const bool next = next_state(enabled, action);
         if (next != enabled) {
             enabled = next;
             channel_->edited_at = ImGui::GetTime();
         }
+    } else {
+        dashboard.switch_output(*channel_, next_state(channel_->output_on, action));
     }
-    step_ = Step::idle;
 }
 
 bool Shortcuts::character(Dashboard& dashboard, char key)
 {
+    if (step_ == Step::use_cp) {
+        step_ = Step::idle;
+        if (is_action(key) || (key >= '0' && key <= '9') || key == '.') {
+            return true;
+        }
+    }
     if (step_ == Step::output) {
         output_key(dashboard, key);
         return true;
     }
     if (step_ == Step::protection_kind) {
         if (key == 'C') {
-            focus_field(dashboard, Setting::ocp);
-            step_ = Step::ocp;
+            if (dashboard.mode == Mode::parallel) {
+                step_ = Step::use_cp;
+                field_.reset();
+                leave_field(dashboard.editor);
+            } else {
+                focus_field(dashboard, Setting::ocp);
+                step_ = Step::ocp;
+            }
         }
         return true;
     }
@@ -172,9 +186,10 @@ bool Shortcuts::character(Dashboard& dashboard, char key)
             return true;
         }
     }
-    if (step_ == Step::voltage && key == 'P') {
-        focus_field(dashboard, Setting::ovp);
-        step_ = Step::ovp;
+    if (key == 'P' && (step_ == Step::voltage || step_ == Step::current)) {
+        const bool voltage = step_ == Step::voltage;
+        focus_field(dashboard, voltage ? Setting::ovp : Setting::ocp);
+        step_ = voltage ? Step::ovp : Step::ocp;
         return true;
     }
     if (key == 'C') {
@@ -190,7 +205,7 @@ bool Shortcuts::character(Dashboard& dashboard, char key)
         return true;
     }
     if (is_action(key)) {
-        if (step_ == Step::channel || step_ == Step::ovp || step_ == Step::ocp) {
+        if (channel_) {
             act_on_target(dashboard, key);
         } else {
             dashboard.switch_all(key == 'E' ? SwitchAll::on : key == 'D' ? SwitchAll::off : SwitchAll::toggle);
@@ -198,7 +213,7 @@ bool Shortcuts::character(Dashboard& dashboard, char key)
         }
         return true;
     }
-    const bool consume = step_ == Step::channel;
+    const bool consume = step_ == Step::channel || (channel_ && channel_->locked);
     step_ = Step::idle;
     return consume;
 }
@@ -216,7 +231,7 @@ bool Shortcuts::back(Dashboard& dashboard)
     if (!channel_) {
         return false;
     }
-    if (step_ == Step::protection_kind) {
+    if (step_ == Step::protection_kind || step_ == Step::use_cp) {
         step_ = Step::channel;
         field_.reset();
         leave_field(dashboard.editor);
@@ -231,8 +246,8 @@ bool Shortcuts::back(Dashboard& dashboard)
             focus_field(dashboard, Setting::voltage);
             step_ = Step::voltage;
         } else if (*field_ == Setting::ocp) {
-            field_.reset();
-            step_ = Step::protection_kind;
+            focus_field(dashboard, Setting::current);
+            step_ = Step::current;
         } else {
             field_.reset();
             step_ = Step::channel;
@@ -247,14 +262,15 @@ bool Shortcuts::back(Dashboard& dashboard)
 void Shortcuts::process(Dashboard& dashboard, bool menu_open)
 {
     constexpr int command_modifier_mask = ImGuiMod_Ctrl | ImGuiMod_Alt | ImGuiMod_Super;
+    constexpr int tracked_modifiers = command_modifier_mask | ImGuiMod_Shift;
     auto& io = ImGui::GetIO();
     if (io.AppFocusLost || menu_open || !ImGui::IsWindowFocused() || !dashboard.can_control()) {
         step_ = Step::idle;
-        command_modifiers_ = io.KeyMods & command_modifier_mask;
+        modifiers_ = io.KeyMods & tracked_modifiers;
         return;
     }
     const auto protection_selected = [&] { return step_ == Step::ovp || step_ == Step::ocp; };
-    const auto toggle_selected = [&] { return step_ == Step::channel || protection_selected(); };
+    const auto toggle_selected = [&] { return step_ == Step::channel || step_ == Step::use_cp || protection_selected(); };
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) || (protection_selected() && io.MouseWheel != 0.0f)) {
         step_ = Step::idle;
     }
@@ -264,36 +280,42 @@ void Shortcuts::process(Dashboard& dashboard, bool menu_open)
     io.InputQueueCharacters.resize(0);
     for (const auto& event : ImGui::GetCurrentContext()->InputEventsTrail) {
         if (!dashboard.can_control()) {
-            command_modifiers_ = io.KeyMods & command_modifier_mask;
+            modifiers_ = io.KeyMods & tracked_modifiers;
             break;
         }
         if (event.Type == ImGuiInputEventType_Focus && !event.AppFocused.Focused) {
             step_ = Step::idle;
-            command_modifiers_ = 0;
+            modifiers_ = 0;
         } else if (event.Type == ImGuiInputEventType_Text) {
             const auto text = event.Text.Char;
-            if (command_modifiers_ == 0 && ((text >= '0' && text <= '9') || text == '.') &&
+            if ((modifiers_ & command_modifier_mask) == 0 && ((text >= '0' && text <= '9') || text == '.') &&
                 !character(dashboard, static_cast<char>(text))) {
                 io.InputQueueCharacters.push_back(static_cast<ImWchar>(text));
             }
         } else if (event.Type == ImGuiInputEventType_Key) {
             const auto key = event.Key.Key;
-            if (key == ImGuiMod_Ctrl || key == ImGuiMod_Alt || key == ImGuiMod_Super) {
+            if (key == ImGuiMod_Ctrl || key == ImGuiMod_Alt || key == ImGuiMod_Super || key == ImGuiMod_Shift) {
                 if (event.Key.Down) {
-                    command_modifiers_ |= key;
+                    modifiers_ |= key;
                 } else {
-                    command_modifiers_ &= ~key;
+                    modifiers_ &= ~key;
                 }
             } else if (event.Key.Down) {
-                if (protection_selected() && ((command_modifiers_ == ImGuiMod_Ctrl && key == ImGuiKey_V) ||
-                    (command_modifiers_ == 0 && (key == ImGuiKey_LeftArrow || key == ImGuiKey_RightArrow ||
+                const int command_modifiers = modifiers_ & command_modifier_mask;
+                if (protection_selected() && ((command_modifiers == ImGuiMod_Ctrl && key == ImGuiKey_V) ||
+                    (command_modifiers == 0 && (key == ImGuiKey_LeftArrow || key == ImGuiKey_RightArrow ||
                         key == ImGuiKey_UpArrow || key == ImGuiKey_DownArrow)))) {
                     step_ = Step::idle;
                 }
-                if (command_modifiers_ != 0) {
+                if (command_modifiers != 0) {
                     continue;
                 }
-                if (key >= ImGuiKey_A && key <= ImGuiKey_Z) {
+                if (key == ImGuiKey_L && (modifiers_ & ImGuiMod_Shift) && channel_ && step_ != Step::output) {
+                    dashboard.toggle_lock(*channel_);
+                    field_.reset();
+                    step_ = Step::channel;
+                    leave_field(dashboard.editor);
+                } else if (key >= ImGuiKey_A && key <= ImGuiKey_Z) {
                     character(dashboard, static_cast<char>('A' + key - ImGuiKey_A));
                 } else if (key == ImGuiKey_Escape && back(dashboard)) {
                     ImGui::SetKeyOwner(key, ImGui::GetID("##key-sequence"), ImGuiInputFlags_LockThisFrame);
@@ -301,7 +323,11 @@ void Shortcuts::process(Dashboard& dashboard, bool menu_open)
                 } else if (toggle_selected() &&
                     (key == ImGuiKey_Enter || key == ImGuiKey_KeypadEnter || key == ImGuiKey_Space)) {
                     consume_activate_key(key);
-                    act_on_target(dashboard, 'T');
+                    if (step_ == Step::use_cp) {
+                        step_ = Step::idle;
+                    } else {
+                        act_on_target(dashboard, 'T');
+                    }
                 }
             }
         }

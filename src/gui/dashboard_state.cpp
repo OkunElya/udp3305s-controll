@@ -65,6 +65,24 @@ std::array<int, 6> Channel::draft() const
     return {voltage.draft, current_limit.draft, ovp.draft, ocp.draft, ovp_enabled, ocp_enabled};
 }
 
+std::string_view Channel::shortcut_name() const
+{
+    switch (id) {
+        case Output::ch1: return "Ch1";
+        case Output::ch2: return "Ch2";
+        case Output::ch3: return "Ch3";
+        default: return name;
+    }
+}
+
+bool Channel::reject_locked()
+{
+    if (locked) {
+        lock_notice_until = ImGui::GetTime() + 2.5;
+    }
+    return locked;
+}
+
 NumberField& Channel::setting(Setting field)
 {
     switch (field) {
@@ -235,7 +253,11 @@ void Dashboard::disconnect(bool use_demo)
         mode = Mode::independent;
         reset_edits();
         if (demo) {
-            channels = demo_channels();
+            auto samples = demo_channels();
+            for (std::size_t index = 0; index < samples.size(); ++index) {
+                samples[index].locked = channels[index].locked;
+            }
+            channels = std::move(samples);
         }
     }
 }
@@ -248,6 +270,15 @@ bool Dashboard::request_mode(Mode next, std::optional<Output> select)
     if (mode == next) {
         return true;
     }
+    bool blocked = false;
+    for (auto* channel : visible_outputs()) {
+        if (channel && channel->id != Output::ch3) {
+            blocked |= channel->reject_locked();
+        }
+    }
+    if (blocked) {
+        return false;
+    }
     if (demo) {
         mode = next;
         reset_selection();
@@ -259,9 +290,35 @@ bool Dashboard::request_mode(Mode next, std::optional<Output> select)
     return false;
 }
 
+void Dashboard::toggle_lock(Channel& channel)
+{
+    const auto set = [](Channel& target, bool locked) {
+        target.locked = locked;
+        target.lock_notice_until = 0.0;
+        target.edited_at.reset();
+    };
+    const bool locked = !channel.locked;
+    if (channel.id == Output::ch3) {
+        set(channel, locked);
+        return;
+    }
+
+    auto& first = output(Output::ch1);
+    auto& second = output(Output::ch2);
+    if (channel.id == Output::series || channel.id == Output::parallel) {
+        set(first, locked);
+        set(second, locked);
+    } else {
+        set(channel, locked);
+    }
+    const bool combined_locked = first.locked || second.locked;
+    set(output(Output::series), combined_locked);
+    set(output(Output::parallel), combined_locked);
+}
+
 void Dashboard::switch_output(Channel& channel, bool enabled)
 {
-    if (!can_control()) {
+    if (!can_control() || channel.reject_locked()) {
         return;
     }
     if (demo) {
@@ -276,23 +333,41 @@ void Dashboard::switch_all(SwitchAll action)
     if (!can_control()) {
         return;
     }
-    if (!demo) {
-        (void)submit(action);
+    const auto visible = visible_outputs();
+    std::vector<Output> targets;
+    bool skipped = false;
+    bool any_on = false;
+    for (auto* channel : visible) {
+        if (!channel) {
+            continue;
+        }
+        if (channel->reject_locked()) {
+            skipped = true;
+        } else {
+            targets.push_back(channel->id);
+            any_on |= channel->output_on;
+        }
+    }
+    if (targets.empty()) {
         return;
     }
-    const auto visible = visible_outputs();
-    const bool any_on = std::ranges::any_of(visible, [](const Channel* channel) {
-        return channel && channel->output_on;
-    });
+    if (!demo) {
+        if (skipped) {
+            (void)submit(SwitchOutputs{std::move(targets), action});
+        } else {
+            (void)submit(action);
+        }
+        return;
+    }
     const bool on = action == SwitchAll::on || (action == SwitchAll::toggle && !any_on);
-    for (auto& channel : channels) {
-        channel.output_on = on && std::ranges::find(visible, &channel) != visible.end();
+    for (const auto target : targets) {
+        output(target).output_on = on;
     }
 }
 
 void Dashboard::apply(Channel& channel)
 {
-    if (!can_control() || !channel.dirty()) {
+    if (!can_control() || channel.reject_locked() || !channel.dirty()) {
         return;
     }
     if (demo) {

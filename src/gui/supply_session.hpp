@@ -9,6 +9,7 @@
 #include <string>
 #include <thread>
 #include <variant>
+#include <vector>
 
 namespace prototype {
 
@@ -17,9 +18,10 @@ struct Reconnect { std::string serial; };
 struct Disconnect {};
 struct ApplySettings { udp3305s::Output output; udp3305s::OutputSettingsRequest settings; };
 struct SwitchOutput { udp3305s::Output output; bool enabled; };
-enum class SwitchAll { on, off, toggle };
+using SwitchAll = udp3305s::OutputAction;
+struct SwitchOutputs { std::vector<udp3305s::Output> targets; SwitchAll action; };
 using SupplyCommand = std::variant<Connect, Reconnect, Disconnect, ApplySettings, SwitchOutput,
-    SwitchAll, udp3305s::SupplyMode>;
+    SwitchAll, SwitchOutputs, udp3305s::SupplyMode>;
 
 struct SessionState {
     std::optional<udp3305s::Identity> identity;

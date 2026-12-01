@@ -3,8 +3,6 @@
 #include "dashboard.hpp"
 #include "imgui_internal.h"
 
-#include <algorithm>
-
 namespace prototype {
 namespace {
 
@@ -29,23 +27,6 @@ std::string_view field_label(Setting field)
     return {};
 }
 
-void act_on_outputs(Dashboard& dashboard, char action)
-{
-    const auto visible = dashboard.visible_outputs();
-    const bool any_on = std::ranges::any_of(visible, [](const Channel* channel) {
-        return channel != nullptr && channel->output_on;
-    });
-    if (next_state(any_on, action)) {
-        for (auto* channel : visible) {
-            if (channel != nullptr) {
-                channel->output_on = true;
-            }
-        }
-    } else {
-        dashboard.all_off();
-    }
-}
-
 void consume_activate_key(ImGuiKey key)
 {
     ImGui::SetKeyOwner(key, ImGui::GetID("##key-sequence"), ImGuiInputFlags_LockThisFrame);
@@ -67,6 +48,14 @@ void Shortcuts::select_field(Channel& channel, Setting field)
     channel_ = &channel;
     field_ = field;
     step_ = Step::idle;
+}
+
+void Shortcuts::select_output(Channel& channel)
+{
+    channel_ = &channel;
+    channel.collapsed = false;
+    field_.reset();
+    step_ = Step::channel;
 }
 
 ShortcutContext Shortcuts::context() const
@@ -102,14 +91,12 @@ bool Shortcuts::output_key(Dashboard& dashboard, char key)
         default: return false;
     }
 
-    if (target != Output::ch3) {
-        dashboard.set_mode(target == Output::parallel ? Mode::parallel :
-            target == Output::series ? Mode::series : Mode::independent);
+    if (target != Output::ch3 && !dashboard.request_mode(target == Output::parallel ? Mode::parallel :
+            target == Output::series ? Mode::series : Mode::independent, target)) {
+        step_ = Step::idle;
+        return true;
     }
-    channel_ = &dashboard.output(target);
-    channel_->collapsed = false;
-    field_.reset();
-    step_ = Step::channel;
+    select_output(dashboard.output(target));
 
     // Moving the output selection leaves the old numeric field.
     dashboard.editor.clear();
@@ -132,10 +119,10 @@ bool Shortcuts::channel_key(Dashboard& dashboard, char key)
     return false;
 }
 
-void Shortcuts::act_on_target(char action)
+void Shortcuts::act_on_target(Dashboard& dashboard, char action)
 {
     if (step_ == Step::channel) {
-        channel_->output_on = next_state(channel_->output_on, action);
+        dashboard.switch_output(*channel_, next_state(channel_->output_on, action));
     } else {
         auto& enabled = step_ == Step::ovp ? channel_->ovp_enabled : channel_->ocp_enabled;
         const bool next = next_state(enabled, action);
@@ -156,7 +143,7 @@ bool Shortcuts::character(Dashboard& dashboard, char key)
     switch (step_) {
         case Step::idle:
             if (is_action(key)) {
-                act_on_outputs(dashboard, key);
+                dashboard.switch_all(key == 'E' ? SwitchAll::on : key == 'D' ? SwitchAll::off : SwitchAll::toggle);
                 return true;
             }
             return channel_ != nullptr && channel_key(dashboard, key);
@@ -176,7 +163,7 @@ bool Shortcuts::character(Dashboard& dashboard, char key)
         case Step::ovp:
         case Step::ocp:
             if (is_action(key)) {
-                act_on_target(key);
+                act_on_target(dashboard, key);
                 return true;
             }
             if ((step_ == Step::ovp || step_ == Step::ocp) &&
@@ -202,7 +189,7 @@ void Shortcuts::process(Dashboard& dashboard)
 {
     constexpr int command_modifier_mask = ImGuiMod_Ctrl | ImGuiMod_Alt | ImGuiMod_Super;
     auto& io = ImGui::GetIO();
-    if (io.AppFocusLost || !ImGui::IsWindowFocused()) {
+    if (io.AppFocusLost || !ImGui::IsWindowFocused() || !dashboard.can_control()) {
         step_ = Step::idle;
         command_modifiers_ = io.KeyMods & command_modifier_mask;
         return;
@@ -217,6 +204,10 @@ void Shortcuts::process(Dashboard& dashboard)
     // use key events because the typed characters depend on the input language.
     io.InputQueueCharacters.resize(0);
     for (const auto& event : ImGui::GetCurrentContext()->InputEventsTrail) {
+        if (!dashboard.can_control()) {
+            command_modifiers_ = io.KeyMods & command_modifier_mask;
+            break;
+        }
         if (event.Type == ImGuiInputEventType_Focus && !event.AppFocused.Focused) {
             step_ = Step::idle;
             command_modifiers_ = 0;
@@ -251,7 +242,7 @@ void Shortcuts::process(Dashboard& dashboard)
                 } else if (toggle_selected() &&
                     (key == ImGuiKey_Enter || key == ImGuiKey_KeypadEnter || key == ImGuiKey_Space)) {
                     consume_activate_key(key);
-                    act_on_target('T');
+                    act_on_target(dashboard, 'T');
                 }
             }
         }

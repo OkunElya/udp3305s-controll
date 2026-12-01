@@ -67,7 +67,6 @@ void run(GLFWwindow* window)
     auto dashboard = prototype::Dashboard{};
     WindowDrag drag;
     const bool pin_supported = glfwGetPlatform() == GLFW_PLATFORM_X11;
-    const auto background = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
     bool pinned = false;
     bool shown = false;
 
@@ -78,6 +77,8 @@ void run(GLFWwindow* window)
             continue;
         }
 
+        dashboard.synchronize();
+        const auto theme = dashboard.theme;
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
@@ -88,6 +89,7 @@ void run(GLFWwindow* window)
         }
         ImGui::Render();
 
+        const auto background = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
         int width = 0;
         int height = 0;
         glfwGetFramebufferSize(window, &width, &height);
@@ -112,6 +114,9 @@ void run(GLFWwindow* window)
         if (pinned != dashboard.pinned) {
             pinned = dashboard.pinned;
             glfwSetWindowAttrib(window, GLFW_FLOATING, pinned ? GLFW_TRUE : GLFW_FALSE);
+        }
+        if (theme != dashboard.theme) {
+            prototype::set_theme(dashboard.theme);
         }
         glfwWaitEventsTimeout(1.0 / 60.0);
     }

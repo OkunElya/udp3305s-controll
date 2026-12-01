@@ -19,6 +19,7 @@ class Shortcuts {
 public:
     void process(Dashboard& dashboard);
     void reset();
+    void select_output(Channel& channel);
     void select_field(Channel& channel, Setting field);
     [[nodiscard]] ShortcutContext context() const;
     [[nodiscard]] bool selected(const Channel& channel) const { return channel_ == &channel; }
@@ -30,7 +31,7 @@ private:
     bool output_key(Dashboard& dashboard, char key);
     bool channel_key(Dashboard& dashboard, char key);
     void focus_field(Dashboard& dashboard, Setting field);
-    void act_on_target(char action);
+    void act_on_target(Dashboard& dashboard, char action);
 
     Step step_ = Step::idle;
     Channel* channel_ = nullptr;

@@ -4,19 +4,30 @@
 #include <cmath>
 #include <cstdio>
 #include <span>
-#include <stdexcept>
 
 namespace prototype {
 namespace {
 
-constexpr ImVec4 active{0.52f, 0.82f, 0.67f, 1.0f};
-constexpr ImVec4 current_limited{0.92f, 0.76f, 0.48f, 1.0f};
-constexpr ImVec4 destructive{0.97f, 0.63f, 0.59f, 1.0f};
-constexpr ImVec4 key_selection{0.60f, 0.81f, 0.99f, 1.0f};
-constexpr ImVec4 selected_channel{0.20f, 0.39f, 0.55f, 1.0f};
+struct Palette {
+    ImVec4 active;
+    ImVec4 current_limited;
+    ImVec4 destructive;
+    ImVec4 key_selection;
+    ImVec4 selected_channel;
+};
+
+constexpr Palette dark{
+    {0.52f, 0.82f, 0.67f, 1.0f}, {0.92f, 0.76f, 0.48f, 1.0f}, {0.97f, 0.63f, 0.59f, 1.0f},
+    {0.60f, 0.81f, 0.99f, 1.0f}, {0.20f, 0.39f, 0.55f, 1.0f},
+};
+constexpr Palette light{
+    {0.10f, 0.36f, 0.23f, 1.0f}, {0.45f, 0.26f, 0.05f, 1.0f}, {0.67f, 0.18f, 0.14f, 1.0f},
+    {0.11f, 0.35f, 0.61f, 1.0f}, {0.67f, 0.81f, 0.93f, 1.0f},
+};
 constexpr double auto_apply_seconds = 2.0;
 
 struct Widgets {
+    const Palette& colors;
     bool pointer_over_control = false;
 
     bool observe()
@@ -58,13 +69,18 @@ bool number_row(Widgets& ui, Dashboard& dashboard, Channel& channel, Setting set
 {
     auto& editor = dashboard.editor;
     auto& field = channel.setting(setting);
+    const bool interactive = dashboard.can_control();
     const auto& style = ImGui::GetStyle();
     const auto row = ImGui::GetCursorScreenPos();
     const float label_width = std::max(ImGui::CalcTextSize("I limit").x,
         ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize("OCP").x);
     ImGui::PushID(label);
+    ImGui::BeginDisabled(!interactive);
     if (enabled != nullptr) {
-        ui.checkbox("##enabled", *enabled);
+        bool value = dashboard.has_state() && *enabled;
+        if (ui.checkbox("##enabled", value)) {
+            *enabled = value;
+        }
         ImGui::SameLine(0, style.ItemInnerSpacing.x);
     }
 
@@ -73,7 +89,7 @@ bool number_row(Widgets& ui, Dashboard& dashboard, Channel& channel, Setting set
     const bool label_hovered = ui.observe();
     ImGui::GetWindowDrawList()->AddText({label_pos.x, label_pos.y + style.FramePadding.y},
         ImGui::GetColorU32(ImGuiCol_Text), label);
-    const bool clicked_label = ImGui::IsItemClicked();
+    const bool clicked_label = interactive && ImGui::IsItemClicked();
     if (clicked_label) {
         editor.select(field);
         ImGui::SetKeyboardFocusHere();
@@ -83,28 +99,54 @@ bool number_row(Widgets& ui, Dashboard& dashboard, Channel& channel, Setting set
     const auto cursor = ImGui::GetCursorScreenPos();
     ImGui::SetCursorScreenPos({row.x + label_width + style.ItemSpacing.x, cursor.y});
     const float width = ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(unit).x - style.ItemSpacing.x;
-    const auto edit = edit_number("##value", field, editor, width, label_hovered);
-    ui.pointer_over_control |= edit.hovered;
-    if (clicked_label || edit.selected_now) {
-        dashboard.shortcuts.select_field(channel, setting);
+    bool apply = false;
+    if (dashboard.has_state()) {
+        const auto edit = edit_number("##value", field, editor, width, label_hovered, interactive);
+        ui.pointer_over_control |= edit.hovered;
+        if (clicked_label || edit.selected_now) {
+            dashboard.shortcuts.select_field(channel, setting);
+        }
+        apply = edit.apply;
+    } else {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("--");
+        ImGui::SameLine(0, 0);
+        ImGui::Dummy({width - ImGui::CalcTextSize("--").x, ImGui::GetFrameHeight()});
     }
+    ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::TextDisabled("%s", unit);
     ImGui::PopID();
-    return edit.apply;
+    return apply;
 }
 
-void draw_readings(const Channel& channel)
+std::array<char, 32> measurement(std::optional<double> value, const char* format, const char* missing)
 {
-    const double voltage = channel.output_on ? channel.measured_volts : 0.0;
-    const double current = channel.output_on ? channel.measured_amps : 0.0;
+    std::array<char, 32> text{};
+    if (value) {
+        std::snprintf(text.data(), text.size(), format, *value);
+    } else {
+        std::snprintf(text.data(), text.size(), "%s", missing);
+    }
+    return text;
+}
+
+void draw_readings(const Dashboard& dashboard, const Channel& channel)
+{
+    auto reading = dashboard.has_state() ? channel.measured : udp3305s::Measurements{};
+    if (dashboard.demo && !channel.output_on) {
+        reading = {0.0, 0.0, 0.0};
+    }
+    const auto voltage = measurement(reading.volts, "%.2fV", "--.--V");
+    const auto current = measurement(reading.amps, "%.3fA", "-.---A");
+    const auto power = measurement(reading.watts, "%.2fW", "--.--W");
     const float base_size = ImGui::GetStyle().FontSizeBase;
     ImGui::PushFont(nullptr, base_size + 1.0f);
-    ImGui::Text("%.2fV %.3fA", voltage, current);
+    ImGui::Text("%s %s", voltage.data(), current.data());
     ImGui::PopFont();
     ImGui::SameLine();
     ImGui::PushFont(nullptr, base_size - 1.0f);
-    ImGui::TextDisabled("%.2fW", voltage * current);
+    ImGui::TextDisabled("%s", power.data());
     ImGui::PopFont();
 }
 
@@ -120,7 +162,7 @@ bool segment(Widgets& ui, const char* label, bool selected)
     return clicked;
 }
 
-void draw_regulation(Regulation regulation, float segment_width)
+void draw_regulation(const Palette& colors, Regulation regulation, bool show_selection, float segment_width)
 {
     const auto start = ImGui::GetCursorScreenPos();
     const float height = ImGui::GetFrameHeight();
@@ -129,48 +171,46 @@ void draw_regulation(Regulation regulation, float segment_width)
     auto* draw = ImGui::GetWindowDrawList();
     draw->AddRectFilled(start, {start.x + 2.0f * segment_width, start.y + height},
         ImGui::GetColorU32(ImGuiCol_FrameBg));
-    const float selected_x = start.x + (regulation == Regulation::cc ? segment_width : 0.0f);
-    draw->AddRectFilled({selected_x, start.y}, {selected_x + segment_width, start.y + height},
-        ImGui::GetColorU32(ImGuiCol_ButtonActive));
+    if (show_selection) {
+        const float selected_x = start.x + (regulation == Regulation::constant_current ? segment_width : 0.0f);
+        draw->AddRectFilled({selected_x, start.y}, {selected_x + segment_width, start.y + height},
+            ImGui::GetColorU32(ImGuiCol_ButtonActive));
+    }
 
-    for (const auto mode : {Regulation::cv, Regulation::cc}) {
-        const bool cv = mode == Regulation::cv;
+    for (const auto mode : {Regulation::constant_voltage, Regulation::constant_current}) {
+        const bool cv = mode == Regulation::constant_voltage;
         const char* label = cv ? "CV" : "CC";
         const auto text_size = ImGui::CalcTextSize(label);
         const ImVec2 text_pos{
             start.x + (cv ? 0.0f : segment_width) + std::floor((segment_width - text_size.x) / 2.0f),
             start.y + std::floor((height - text_size.y) / 2.0f)};
-        const auto color = regulation == mode
-            ? ImGui::GetColorU32(cv ? active : current_limited)
+        const auto color = show_selection && regulation == mode
+            ? ImGui::GetColorU32(cv ? colors.active : colors.current_limited)
             : ImGui::GetColorU32(ImGuiCol_Text);
         draw->AddText(text_pos, color, label);
     }
 }
 
-float advance_auto_apply(Channel& channel, double now, bool blocked = false)
+float advance_auto_apply(Dashboard& dashboard, Channel& channel, double now, bool blocked)
 {
-    if (blocked || !channel.auto_apply || !channel.dirty()) {
-        channel.edited_at.reset();
+    if (blocked || !channel.auto_apply || !channel.dirty() || !channel.edited_at) {
         return 0.0f;
-    }
-    if (!channel.edited_at) {
-        channel.edited_at = now;
     }
     const double elapsed = now - *channel.edited_at;
     if (elapsed >= auto_apply_seconds) {
-        channel.apply();
+        dashboard.apply(channel);
         return 0.0f;
     }
     return static_cast<float>(elapsed / auto_apply_seconds);
 }
 
-void draw_auto_apply(Widgets& ui, Channel& channel, double now, bool blocked)
+void draw_auto_apply(Widgets& ui, Dashboard& dashboard, Channel& channel, double now, bool blocked)
 {
     if (ui.checkbox("##auto-apply", channel.auto_apply)) {
-        channel.edited_at.reset();
+        channel.edited_at = now;
     }
     ImGui::SetItemTooltip("Auto-apply after 2 seconds without edits");
-    const float progress = advance_auto_apply(channel, now, blocked);
+    const float progress = advance_auto_apply(dashboard, channel, now, blocked);
     if (progress > 0.0f) {
         const auto min = ImGui::GetItemRectMin();
         const auto max = ImGui::GetItemRectMax();
@@ -200,61 +240,74 @@ void draw_channel(Widgets& ui, Dashboard& dashboard, Channel& channel, float wid
         const float side_padding = style.FramePadding.x;
         ImGui::GetWindowDrawList()->AddRectFilled({start.x - 2.0f, start.y},
             {start.x + text_width + side_padding, start.y + ImGui::GetFrameHeight()},
-            ImGui::GetColorU32(selected_channel), style.FrameRounding);
+            ImGui::GetColorU32(ui.colors.selected_channel), style.FrameRounding);
     }
     ImGui::TextUnformatted(channel.name);
     const float segment_width = std::ceil(std::max(button_width("CV"), button_width("CC")));
     same_line_at_right(start.x, width, 2.0f * segment_width + style.ItemSpacing.x + button_width("-"));
-    draw_regulation(channel.regulation, segment_width);
+    const bool show_regulation = dashboard.has_state() && channel.output_on &&
+        (dashboard.demo || channel.regulation.has_value());
+    draw_regulation(ui.colors, channel.regulation.value_or(Regulation::constant_voltage),
+        show_regulation, segment_width);
     ImGui::SameLine();
     if (ui.button("-")) {
         channel.collapsed = true;
     }
     ImGui::SetItemTooltip("Collapse %s", channel.name);
 
-    draw_readings(channel);
+    draw_readings(dashboard, channel);
     bool apply = number_row(ui, dashboard, channel, Setting::voltage, "V set", "V");
     apply |= number_row(ui, dashboard, channel, Setting::current, "I limit", "A");
     ImGui::Separator();
     ImGui::TextDisabled("Protection");
+    if (dashboard.has_state() && (channel.ovp_tripped || channel.ocp_tripped)) {
+        ImGui::SameLine();
+        ImGui::TextColored(ui.colors.destructive, "%s tripped",
+            channel.ovp_tripped && channel.ocp_tripped ? "OVP+OCP" : channel.ovp_tripped ? "OVP" : "OCP");
+    }
     apply |= number_row(ui, dashboard, channel, Setting::ovp, "OVP", "V", &channel.ovp_enabled);
     apply |= number_row(ui, dashboard, channel, Setting::ocp, "OCP", "A", &channel.ocp_enabled);
 
     if (before != channel.draft()) {
         channel.edited_at = now;
     }
-    if (channel.output_on) {
-        ImGui::PushStyleColor(ImGuiCol_Text, active);
+    const bool enabled = dashboard.has_state() && channel.output_on;
+    ImGui::BeginDisabled(!dashboard.can_control());
+    if (enabled) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ui.colors.active);
     }
-    const bool toggle = ui.button(channel.output_on ? "Output ON###output" : "Output OFF###output");
-    if (channel.output_on) {
+    if (ui.button(!dashboard.has_state() ? "Output --###output" : enabled ? "Output ON###output" : "Output OFF###output")) {
+        dashboard.switch_output(channel, !enabled);
+    }
+    if (enabled) {
         ImGui::PopStyleColor();
     }
-    if (toggle) {
-        channel.output_on = !channel.output_on;
-    }
+    ImGui::EndDisabled();
 
-    const bool blocked = invalid_draft(channel, editor);
+    const bool blocked = !dashboard.can_control() || invalid_draft(channel, editor);
     same_line_at_right(start.x, width, ImGui::GetFrameHeight() + style.ItemSpacing.x + button_width("Apply"));
-    draw_auto_apply(ui, channel, now, blocked);
+    ImGui::BeginDisabled(!dashboard.can_control());
+    draw_auto_apply(ui, dashboard, channel, now, blocked);
+    ImGui::EndDisabled();
     ImGui::SameLine();
-    ImGui::BeginDisabled(blocked || !channel.dirty());
+    ImGui::BeginDisabled(blocked || !dashboard.can_control() || !channel.dirty());
     apply |= ui.button("Apply");
     ImGui::EndDisabled();
     if (apply && !blocked && channel.dirty()) {
-        channel.apply();
+        dashboard.apply(channel);
     }
 }
 
 void draw_rail(Widgets& ui, Dashboard& dashboard, Channel& channel, float width, float height, double now)
 {
-    advance_auto_apply(channel, now, invalid_draft(channel, dashboard.editor));
+    advance_auto_apply(dashboard, channel, now, !dashboard.can_control() || invalid_draft(channel, dashboard.editor));
     std::array<char, 32> label;
-    const char* regulation = channel.regulation == Regulation::cv ? "CV" : "CC";
+    const bool on = dashboard.has_state() && channel.output_on;
+    const char* regulation = channel.regulation == Regulation::constant_current ? "CC" : "CV";
     std::snprintf(label.data(), label.size(), ">\n%s\n%s%s###expand", channel.name,
-        channel.output_on ? "ON\n" : "OFF", channel.output_on ? regulation : "");
+        !dashboard.has_state() ? "--" : on ? "ON\n" : "OFF", on ? regulation : "");
     ImGui::PushStyleColor(ImGuiCol_Button, dashboard.shortcuts.selected(channel) ?
-        selected_channel : ImVec4(0, 0, 0, 0));
+        ui.colors.selected_channel : ImVec4(0, 0, 0, 0));
     if (ui.button(label.data(), {width, height})) {
         channel.collapsed = false;
     }
@@ -277,7 +330,7 @@ constexpr ModeChoice choices[] = {
 float context_width(ShortcutContext context)
 {
     if (context.output.empty()) {
-        return ImGui::CalcTextSize("Demo").x;
+        return 0.0f;
     }
     float width = ImGui::CalcTextSize(
         context.output.data(), context.output.data() + context.output.size()).x;
@@ -292,28 +345,104 @@ float toolbar_width(ShortcutContext context)
 {
     const auto& style = ImGui::GetStyle();
     return button_width("IND") + button_width("PAR") + button_width("SER") +
+        button_width("Menu Error v") +
         button_width("Pin") + button_width("All off") +
-        button_width("X") + 4.0f * style.ItemSpacing.x + context_width(context);
+        button_width("X") + (context.output.empty() ? 4.0f : 5.0f) * style.ItemSpacing.x + context_width(context);
 }
 
-void draw_context(ShortcutContext context)
+void draw_context(ShortcutContext context, const Palette& colors)
 {
-    if (context.output.empty()) {
-        ImGui::TextDisabled("Demo");
-        return;
-    }
     if (context.output.size() == 4 && context.output.starts_with("Out")) {
         ImGui::TextUnformatted("Out");
         ImGui::SameLine(0, 0.0f);
-        ImGui::TextColored(key_selection, "%c", context.output.back());
+        ImGui::TextColored(colors.key_selection, "%c", context.output.back());
     } else {
-        ImGui::TextColored(key_selection, "%.*s", static_cast<int>(context.output.size()), context.output.data());
+        ImGui::TextColored(colors.key_selection, "%.*s", static_cast<int>(context.output.size()), context.output.data());
     }
     ImGui::SameLine(0, 0.0f);
     if (context.field.empty()) {
         ImGui::TextDisabled(" -");
     } else {
         ImGui::Text(" - %.*s", static_cast<int>(context.field.size()), context.field.data());
+    }
+}
+
+void draw_theme_menu(Dashboard& dashboard)
+{
+    if (ImGui::BeginMenu("Theme")) {
+        if (ImGui::MenuItem("Dark", nullptr, dashboard.theme == Theme::dark)) {
+            dashboard.theme = Theme::dark;
+        }
+        if (ImGui::MenuItem("Light", nullptr, dashboard.theme == Theme::light)) {
+            dashboard.theme = Theme::light;
+        }
+        ImGui::EndMenu();
+    }
+}
+
+void draw_connection_menu(Dashboard& dashboard)
+{
+    const auto& state = dashboard.connection;
+    if (!ImGui::BeginMenu("Connection", !state.busy)) {
+        return;
+    }
+    if (!dashboard.discovery_error.empty()) {
+        ImGui::TextUnformatted(dashboard.discovery_error.c_str());
+    } else if (dashboard.devices.empty()) {
+        ImGui::TextDisabled("No USBTMC supply found");
+    }
+    for (const auto& device : dashboard.devices) {
+        const bool connected = state.reading && dashboard.device == device;
+        if (ImGui::MenuItem(device.c_str(), nullptr, connected) && !connected) {
+            dashboard.connect(device);
+            break;
+        }
+    }
+    if (ImGui::Selectable("Refresh devices", false, ImGuiSelectableFlags_NoAutoClosePopups)) {
+        dashboard.scan_devices();
+    }
+    ImGui::Separator();
+    if (ImGui::MenuItem("Disconnect", nullptr, false, state.reading.has_value() || !state.error.empty())) {
+        dashboard.disconnect(false);
+    }
+    if (ImGui::MenuItem("Demo", nullptr, dashboard.demo) && !dashboard.demo) {
+        dashboard.disconnect(true);
+    }
+    ImGui::EndMenu();
+}
+
+void draw_menu(Widgets& ui, Dashboard& dashboard)
+{
+    const auto& state = dashboard.connection;
+    const char* label = "Menu v###menu";
+    if (state.busy) {
+        label = "Menu Busy v###menu";
+    } else if (state.reading) {
+        label = "Menu USB v###menu";
+        ImGui::PushStyleColor(ImGuiCol_Text, ui.colors.active);
+    } else if (dashboard.demo) {
+        label = "Menu Demo v###menu";
+    } else if (!state.error.empty()) {
+        label = "Menu Error v###menu";
+    }
+    const bool open = ui.button(label, {button_width("Menu Error v"), 0});
+    if (state.reading && !state.busy) {
+        ImGui::PopStyleColor();
+    }
+    if (state.identity) {
+        ImGui::SetItemTooltip("%s (%s)\nSerial %s · firmware %s", state.identity->model.c_str(),
+            dashboard.device.c_str(), state.identity->serial.c_str(), state.identity->firmware.c_str());
+    } else if (!dashboard.demo) {
+        ImGui::SetItemTooltip("%s", state.busy ? "Waiting for instrument" : "Supply disconnected");
+    }
+    if (open) {
+        dashboard.scan_devices();
+        ImGui::OpenPopup("Settings");
+    }
+    if (ImGui::BeginPopup("Settings")) {
+        draw_theme_menu(dashboard);
+        draw_connection_menu(dashboard);
+        ImGui::EndPopup();
     }
 }
 
@@ -325,14 +454,21 @@ bool draw_toolbar(Widgets& ui, Dashboard& dashboard, bool pin_supported, float w
         if (choice.mode != Mode::independent) {
             ImGui::SameLine(0, 0.0f);
         }
-        if (segment(ui, choice.label, dashboard.mode == choice.mode)) {
-            dashboard.set_mode(choice.mode);
+        ImGui::BeginDisabled(!dashboard.can_control());
+        if (segment(ui, choice.label, dashboard.has_state() && dashboard.mode == choice.mode)) {
+            (void)dashboard.request_mode(choice.mode);
         }
+        ImGui::EndDisabled();
         ImGui::SetItemTooltip("%s", choice.description);
     }
     ImGui::SameLine();
-    ImGui::AlignTextToFramePadding();
-    draw_context(dashboard.shortcuts.context());
+    draw_menu(ui, dashboard);
+    const auto context = dashboard.shortcuts.context();
+    if (!context.output.empty()) {
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        draw_context(context, ui.colors);
+    }
     same_line_at_right(start, width, button_width("Pin") + button_width("All off") +
         button_width("X") + 2.0f * style.ItemSpacing.x);
 
@@ -347,11 +483,13 @@ bool draw_toolbar(Widgets& ui, Dashboard& dashboard, bool pin_supported, float w
             : "Always on top is available on X11");
     }
     ImGui::SameLine();
-    ImGui::PushStyleColor(ImGuiCol_Text, destructive);
+    ImGui::BeginDisabled(!dashboard.can_control());
+    ImGui::PushStyleColor(ImGuiCol_Text, ui.colors.destructive);
     if (ui.button("All off")) {
-        dashboard.all_off();
+        dashboard.switch_all(SwitchAll::off);
     }
     ImGui::PopStyleColor();
+    ImGui::EndDisabled();
     ImGui::SameLine();
     const bool close = ui.button("X");
     ImGui::SetItemTooltip("Close");
@@ -360,74 +498,8 @@ bool draw_toolbar(Widgets& ui, Dashboard& dashboard, bool pin_supported, float w
 
 } // namespace
 
-Channel& Dashboard::output(Output target)
-{
-    return channels[static_cast<std::size_t>(target)];
-}
-
-std::array<Channel*, 3> Dashboard::visible_outputs()
-{
-    if (mode == Mode::independent) {
-        return {&output(Output::ch1), &output(Output::ch2), &output(Output::ch3)};
-    }
-    return {&output(mode == Mode::parallel ? Output::parallel : Output::series), &output(Output::ch3), nullptr};
-}
-
-void Dashboard::set_mode(Mode next)
-{
-    if (mode == next) {
-        return;
-    }
-    mode = next;
-    shortcuts.reset();
-    editor.clear();
-    for (auto& channel : channels) {
-        channel.edited_at.reset();
-    }
-}
-
-void Dashboard::all_off()
-{
-    for (auto& channel : channels) {
-        channel.output_on = false;
-    }
-}
-
-std::array<int, 6> Channel::draft() const
-{
-    return {voltage.draft, current_limit.draft, ovp.draft, ocp.draft, ovp_enabled, ocp_enabled};
-}
-
-NumberField& Channel::setting(Setting field)
-{
-    switch (field) {
-        case Setting::voltage: return voltage;
-        case Setting::current: return current_limit;
-        case Setting::ovp: return ovp;
-        case Setting::ocp: return ocp;
-    }
-    throw std::invalid_argument("Unknown prototype setting");
-}
-
-bool Channel::dirty() const
-{
-    return draft() != std::array<int, 6>{voltage.applied, current_limit.applied, ovp.applied,
-        ocp.applied, applied_ovp_enabled, applied_ocp_enabled};
-}
-
-void Channel::apply()
-{
-    for (auto* field : {&voltage, &current_limit, &ovp, &ocp}) {
-        field->applied = field->draft;
-    }
-    applied_ovp_enabled = ovp_enabled;
-    applied_ocp_enabled = ocp_enabled;
-    edited_at.reset();
-}
-
 void set_compact_style()
 {
-    ImGui::StyleColorsDark();
     auto& style = ImGui::GetStyle();
     style.FontSizeBase = 14.0f;
     style.WindowPadding = {7, 6};
@@ -437,6 +509,22 @@ void set_compact_style()
     style.CellPadding = {5, 0};
     style.WindowBorderSize = 0.0f;
     style.FrameRounding = 2.0f;
+    set_theme(Theme::dark);
+}
+
+void set_theme(Theme theme)
+{
+    auto& style = ImGui::GetStyle();
+    if (theme == Theme::light) {
+        ImGui::StyleColorsLight();
+        style.Colors[ImGuiCol_WindowBg] = {0.96f, 0.97f, 0.98f, 1.0f};
+        style.Colors[ImGuiCol_FrameBg] = {0.88f, 0.90f, 0.92f, 1.0f};
+        style.Colors[ImGuiCol_Button] = {0.84f, 0.88f, 0.92f, 1.0f};
+        style.Colors[ImGuiCol_ButtonActive] = {0.65f, 0.79f, 0.92f, 1.0f};
+        style.Colors[ImGuiCol_TextDisabled] = {0.34f, 0.38f, 0.42f, 1.0f};
+        return;
+    }
+    ImGui::StyleColorsDark();
     style.Colors[ImGuiCol_WindowBg] = {0.09f, 0.10f, 0.11f, 1.0f};
     style.Colors[ImGuiCol_FrameBg] = {0.16f, 0.18f, 0.20f, 1.0f};
     style.Colors[ImGuiCol_FrameBgHovered] = {0.21f, 0.24f, 0.27f, 1.0f};
@@ -484,9 +572,19 @@ DrawResult draw(Dashboard& dashboard, bool pin_supported)
             ImGui::GetTextLineHeightWithSpacing() + style.ItemSpacing.y
         : 4.0f * ImGui::GetTextLineHeightWithSpacing();
 
-    Widgets ui;
+    Widgets ui{dashboard.theme == Theme::dark ? dark : light};
     const bool close = draw_toolbar(ui, dashboard, pin_supported, width);
     ImGui::Separator();
+    if (!dashboard.connection.error.empty() && !dashboard.demo) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ui.colors.destructive);
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+        ImGui::TextUnformatted(dashboard.connection.error.c_str());
+        ImGui::PopTextWrapPos();
+        ImGui::PopStyleColor();
+    }
+    if (dashboard.connection.reading && dashboard.connection.reading->overtemperature) {
+        ImGui::TextColored(ui.colors.destructive, "Overtemperature");
+    }
     if (ImGui::BeginTable("channels", static_cast<int>(count),
             ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_NoPadOuterX,
             {width, body_height})) {

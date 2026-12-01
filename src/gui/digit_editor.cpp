@@ -275,10 +275,10 @@ int DigitEditor::selected_place(const NumberField& field) const
 }
 
 NumberEdit edit_number(const char* id, NumberField& field, DigitEditor& editor,
-    float width, bool label_hovered)
+    float width, bool label_hovered, bool interactive)
 {
     const auto& style = ImGui::GetStyle();
-    const bool requested = editor.focus_requested == &field;
+    const bool requested = interactive && editor.focus_requested == &field;
     if (requested) {
         ImGui::SetKeyboardFocusHere();
     }
@@ -287,21 +287,21 @@ NumberEdit edit_number(const char* id, NumberField& field, DigitEditor& editor,
     const auto upper = ImGui::GetItemRectMax();
     const ImVec2 origin{lower.x + style.FramePadding.x, lower.y + style.FramePadding.y};
     const bool hovered = ImGui::IsMouseHoveringRect(lower, upper);
-    const bool clicked = ImGui::IsItemClicked();
-    const bool newly_focused = editor.focus_requested == nullptr && ImGui::IsItemFocused() &&
+    const bool clicked = interactive && ImGui::IsItemClicked();
+    const bool newly_focused = interactive && editor.focus_requested == nullptr && ImGui::IsItemFocused() &&
         editor.selected != &field;
     if (clicked) {
         const NumberText number(field);
         const int digit = number.digit_at(ImGui::GetIO().MousePos.x - origin.x);
         editor.select(field, digit < 0 ? 0 : number.place_at(digit));
-    } else if (editor.focus_requested == nullptr && ImGui::IsItemFocused()) {
+    } else if (interactive && editor.focus_requested == nullptr && ImGui::IsItemFocused()) {
         editor.select(field);
     }
 
     const bool selected = editor.selected == &field;
     const bool focused = requested || (editor.focus_requested == nullptr && ImGui::IsItemFocused());
     bool apply = false;
-    if (selected) {
+    if (selected && interactive) {
         if (hovered || label_hovered || (focused && ImGui::IsWindowHovered())) {
             editor.wheel_remainder += ImGui::GetIO().MouseWheel;
             const int steps = static_cast<int>(editor.wheel_remainder);
@@ -323,8 +323,9 @@ NumberEdit edit_number(const char* id, NumberField& field, DigitEditor& editor,
     }
 
     auto* draw = ImGui::GetWindowDrawList();
+    const auto base = ImGui::GetStyleColorVec4(ImGuiCol_FrameBg);
     const auto background = editor.has_invalid_text(field)
-        ? ImGui::GetColorU32(ImVec4(0.33f, 0.20f, 0.20f, 1.0f))
+        ? ImGui::GetColorU32(ImVec4(base.x * 0.8f + 0.2f, base.y * 0.8f, base.z * 0.8f, 1.0f))
         : ImGui::GetColorU32(selected ? ImGuiCol_FrameBgActive :
             hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg);
     draw->AddRectFilled(lower, upper, background, style.FrameRounding);

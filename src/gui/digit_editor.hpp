@@ -43,6 +43,6 @@ struct NumberEdit {
 
 // Draw a fixed-point field at the current cursor position.
 NumberEdit edit_number(const char* id, NumberField& field, DigitEditor& editor,
-    float width, bool label_hovered);
+    float width, bool label_hovered, bool interactive);
 
 } // namespace prototype

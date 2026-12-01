@@ -204,10 +204,6 @@ bool edit_from_keyboard(NumberField& field, DigitEditor& editor)
         }
         update_replacement(field, editor);
     }
-    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-        editor.select(field, place);
-        field.draft = field.applied;
-    }
     const bool enter = ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
         ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
     if (enter && !editor.has_invalid_text(field)) {
@@ -315,7 +311,7 @@ NumberEdit edit_number(const char* id, NumberField& field, DigitEditor& editor,
         if (focused) {
             // Keep the arrows within the editor while Tab still navigates between controls.
             for (const ImGuiKey key : {ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_UpArrow,
-                     ImGuiKey_DownArrow, ImGuiKey_Escape}) {
+                     ImGuiKey_DownArrow}) {
                 ImGui::SetKeyOwner(key, ImGui::GetItemID());
             }
             apply = edit_from_keyboard(field, editor);

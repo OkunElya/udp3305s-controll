@@ -69,6 +69,11 @@ struct Dashboard {
     Shortcuts shortcuts;
     Mode mode = Mode::independent;
     Theme theme = Theme::dark;
+    std::array<ImVec4, 3> channel_tints{{
+        {0.0f, 1.0f, 1.0f, 0.08f},
+        {1.0f, 1.0f, 0.0f, 0.08f},
+        {1.0f, 0.0f, 1.0f, 0.08f},
+    }};
     SessionState connection;
     std::vector<std::filesystem::path> devices;
     std::string discovery_error;

@@ -17,7 +17,7 @@ struct ShortcutContext {
 
 class Shortcuts {
 public:
-    void process(Dashboard& dashboard);
+    void process(Dashboard& dashboard, bool menu_open);
     void reset();
     void select_output(Channel& channel);
     void select_field(Channel& channel, Setting field);
@@ -25,10 +25,11 @@ public:
     [[nodiscard]] bool selected(const Channel& channel) const { return channel_ == &channel; }
 
 private:
-    enum class Step { idle, output, channel, protection_kind, ovp, ocp };
+    enum class Step { idle, prefix_c, output, channel, voltage, current, protection_kind, ovp, ocp };
 
     bool character(Dashboard& dashboard, char key);
-    bool output_key(Dashboard& dashboard, char key);
+    bool back(Dashboard& dashboard);
+    void output_key(Dashboard& dashboard, char key);
     bool channel_key(Dashboard& dashboard, char key);
     void focus_field(Dashboard& dashboard, Setting field);
     void act_on_target(Dashboard& dashboard, char action);

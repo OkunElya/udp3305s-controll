@@ -1,4 +1,5 @@
 #include "dashboard.hpp"
+#include "imgui_internal.h"
 
 #include <algorithm>
 #include <cmath>
@@ -25,10 +26,12 @@ constexpr Palette light{
     {0.11f, 0.35f, 0.61f, 1.0f}, {0.67f, 0.81f, 0.93f, 1.0f},
 };
 constexpr double auto_apply_seconds = 2.0;
+constexpr std::array individual_outputs{Output::ch1, Output::ch2, Output::ch3};
 
 struct Widgets {
     const Palette& colors;
     bool pointer_over_control = false;
+    bool menu_open = false;
 
     bool observe()
     {
@@ -69,7 +72,7 @@ bool number_row(Widgets& ui, Dashboard& dashboard, Channel& channel, Setting set
 {
     auto& editor = dashboard.editor;
     auto& field = channel.setting(setting);
-    const bool interactive = dashboard.can_control();
+    const bool interactive = dashboard.can_control() && !ui.menu_open;
     const auto& style = ImGui::GetStyle();
     const auto row = ImGui::GetCursorScreenPos();
     const float label_width = std::max(ImGui::CalcTextSize("I limit").x,
@@ -352,8 +355,8 @@ float toolbar_width(ShortcutContext context)
 
 void draw_context(ShortcutContext context, const Palette& colors)
 {
-    if (context.output.size() == 4 && context.output.starts_with("Out")) {
-        ImGui::TextUnformatted("Out");
+    if (context.output.size() == 3 && context.output.starts_with("Ch")) {
+        ImGui::TextUnformatted("Ch");
         ImGui::SameLine(0, 0.0f);
         ImGui::TextColored(colors.key_selection, "%c", context.output.back());
     } else {
@@ -411,6 +414,34 @@ void draw_connection_menu(Dashboard& dashboard)
     ImGui::EndMenu();
 }
 
+void draw_channel_colors(Dashboard& dashboard)
+{
+    if (!ImGui::BeginMenu("Channel colors")) {
+        return;
+    }
+    for (std::size_t index = 0; index < individual_outputs.size(); ++index) {
+        const auto& channel = dashboard.output(individual_outputs[index]);
+        ImGui::ColorEdit4(channel.name, &dashboard.channel_tints[index].x,
+            ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreviewHalf);
+    }
+    ImGui::EndMenu();
+}
+
+bool handle_menu_escape()
+{
+    const auto& gui = *ImGui::GetCurrentContext();
+    if (gui.OpenPopupStack.empty()) {
+        return false;
+    }
+    const auto owner = ImGui::GetID("##menu-escape");
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape, ImGuiInputFlags_None, owner)) {
+        ImGui::ClosePopupToLevel(gui.OpenPopupStack.Size - 1, true);
+        // Keep a stationary mouse from reopening the submenu we just left.
+        ImGui::SetNavCursorVisibleAfterMove();
+    }
+    return true;
+}
+
 void draw_menu(Widgets& ui, Dashboard& dashboard)
 {
     const auto& state = dashboard.connection;
@@ -442,7 +473,12 @@ void draw_menu(Widgets& ui, Dashboard& dashboard)
     if (ImGui::BeginPopup("Settings")) {
         draw_theme_menu(dashboard);
         draw_connection_menu(dashboard);
+        draw_channel_colors(dashboard);
         ImGui::EndPopup();
+    }
+    if (ImGui::IsPopupOpen("Settings")) {
+        ui.menu_open = true;
+        ImGui::SetKeyOwner(ImGuiKey_Escape, ImGui::GetID("##menu-escape"));
     }
 }
 
@@ -545,7 +581,8 @@ DrawResult draw(Dashboard& dashboard, bool pin_supported)
     ImGui::Begin("##supply", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse);
 
-    dashboard.shortcuts.process(dashboard);
+    const bool menu_open = handle_menu_escape();
+    dashboard.shortcuts.process(dashboard, menu_open);
     const auto visible = dashboard.visible_outputs();
     const std::size_t count = visible.back() != nullptr ? visible.size() : visible.size() - 1;
     const auto channels = std::span(visible).first(count);
@@ -572,7 +609,7 @@ DrawResult draw(Dashboard& dashboard, bool pin_supported)
             ImGui::GetTextLineHeightWithSpacing() + style.ItemSpacing.y
         : 4.0f * ImGui::GetTextLineHeightWithSpacing();
 
-    Widgets ui{dashboard.theme == Theme::dark ? dark : light};
+    Widgets ui{dashboard.theme == Theme::dark ? dark : light, false, menu_open};
     const bool close = draw_toolbar(ui, dashboard, pin_supported, width);
     ImGui::Separator();
     if (!dashboard.connection.error.empty() && !dashboard.demo) {
@@ -595,6 +632,11 @@ DrawResult draw(Dashboard& dashboard, bool pin_supported)
         ImGui::TableNextRow();
         for (auto* channel : channels) {
             ImGui::TableNextColumn();
+            const auto tint = std::ranges::find(individual_outputs, channel->id);
+            if (tint != individual_outputs.end()) {
+                const auto color = dashboard.channel_tints[tint - individual_outputs.begin()];
+                ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, ImGui::GetColorU32(color));
+            }
             ImGui::PushID(channel->name);
             if (channel->collapsed) {
                 draw_rail(ui, dashboard, *channel, rail_width, body_height, ImGui::GetTime());

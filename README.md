@@ -14,6 +14,8 @@ cmake --build .scratch/gui-build --target udp3305s_control
 
 Open **Menu → Connection** and select the supply’s `/dev/usbtmcN` entry. The app identifies the supply and reads its current state before enabling controls. **Menu → Theme** offers Dark and Light. **Menu → Connection → Demo** opens the simulated outputs.
 
+Open **Menu → Channel colors** and click an output’s swatch to change its tint. Use the picker’s alpha bar to set the opacity. Zero alpha removes the tint. Out1 starts cyan, Out2 yellow, and Out3 magenta. Colors apply for the current session.
+
 Drag any part of the window without a control to move it. Use the minus button to collapse an output and click its vertical bar to reopen it. OVP and OCP stay visible whenever an output is expanded.
 
 Click a digit and scroll to adjust that place. Clicking the field label restores the last selected place for its unit. Voltage fields share one remembered place and current fields share another across outputs and modes. Left and Right choose a digit, and Up and Down adjust it. Typing a numeral replaces the selected digit. Use Ctrl+A to select the whole value and type a replacement. Ctrl+C and Ctrl+V copy and paste whole values.
@@ -24,18 +26,18 @@ Use **IND**, **PAR** and **SER** to switch modes after turning all outputs off. 
 
 ### Key sequences
 
-Press the keys in order. On a Russian layout, press the keys at the corresponding Latin-letter positions. The toolbar shows the selected output and field, and keeps that context after Apply or Enter. Esc cancels an unfinished sequence.
+Press the keys in order. On a Russian layout, press the keys at the corresponding Latin-letter positions. The toolbar shows the selected channel and field, and keeps that context after Apply or Enter. Esc goes back one level in menus and shortcut selections. Leaving a numeric field with Esc discards its uncommitted numeric edit.
 
 | Keys | Action |
 | --- | --- |
-| `O1`, `O2`, `O3` | Select and expand Out1, Out2 or Out3. O1 and O2 use independent mode. O3 works in the current mode. |
-| `OP`, `OS` | Switch to parallel or series and select the combined output. |
+| `CH1`, `CH2`, `CH3` | Select and expand Out1, Out2 or Out3. CH1 and CH2 use independent mode. CH3 works in the current mode. |
+| `CHP`, `CHS` | Switch to parallel or series and select the combined output. |
 | `V`, `C` | Select all text in the selected output’s voltage or current limit field. Arrow keys or the wheel resume digit editing at the remembered place. |
-| `PV`, `PC` | Select overvoltage or overcurrent protection. Follow with E to enable, D to disable, or T, Enter, or Space to toggle its draft checkbox. |
-| `O1 E`, `O1 D`, `O1 T` | Enable, disable, or toggle the selected output. |
+| `VP`, `PC` | Select overvoltage or overcurrent protection. Follow with E to enable, D to disable, or T, Enter, or Space to toggle its draft checkbox. |
+| `CH1 E`, `CH1 D`, `CH1 T` | Enable, disable, or toggle the selected output. |
 | `E`, `D`, `T` | Enable all visible outputs, disable all outputs, or turn everything off if any visible output is on and turn the visible outputs on otherwise. |
 
-For example, type `O1V3.2` and press Enter. Then type `C 4.5` and press Enter to set the current limit on Out1.
+Type `CH1VPD` and press Enter to disable Out1’s overvoltage protection. Type `CH1C2` and press Enter to set Out1’s current limit to 2 A. With Out1 still selected, `C` can start another current edit.
 
 Install the controller as a single executable with embedded dependency notices.
 

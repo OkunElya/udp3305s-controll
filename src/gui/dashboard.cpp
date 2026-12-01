@@ -11,6 +11,7 @@ namespace {
 constexpr ImVec4 active{0.52f, 0.82f, 0.67f, 1.0f};
 constexpr ImVec4 current_limited{0.92f, 0.76f, 0.48f, 1.0f};
 constexpr ImVec4 destructive{0.97f, 0.63f, 0.59f, 1.0f};
+constexpr ImVec4 key_selection{0.60f, 0.81f, 0.99f, 1.0f};
 constexpr double auto_apply_seconds = 2.0;
 
 struct Widgets {
@@ -136,9 +137,9 @@ void draw_regulation(Widgets& ui, Channel& channel)
     ImGui::PopStyleVar();
 }
 
-float advance_auto_apply(Channel& channel, double now)
+float advance_auto_apply(Channel& channel, double now, bool blocked = false)
 {
-    if (!channel.auto_apply || !channel.dirty()) {
+    if (blocked || !channel.auto_apply || !channel.dirty()) {
         channel.edited_at.reset();
         return 0.0f;
     }
@@ -153,13 +154,13 @@ float advance_auto_apply(Channel& channel, double now)
     return static_cast<float>(elapsed / auto_apply_seconds);
 }
 
-void draw_auto_apply(Widgets& ui, Channel& channel, double now)
+void draw_auto_apply(Widgets& ui, Channel& channel, double now, bool blocked)
 {
     if (ui.checkbox("##auto-apply", channel.auto_apply)) {
         channel.edited_at.reset();
     }
     ImGui::SetItemTooltip("Auto-apply after 2 seconds without edits");
-    const float progress = advance_auto_apply(channel, now);
+    const float progress = advance_auto_apply(channel, now, blocked);
     if (progress > 0.0f) {
         const auto min = ImGui::GetItemRectMin();
         const auto max = ImGui::GetItemRectMax();
@@ -171,13 +172,24 @@ void draw_auto_apply(Widgets& ui, Channel& channel, double now)
     }
 }
 
-void draw_channel(Widgets& ui, DigitEditor& editor, Channel& channel, float width, double now)
+bool invalid_draft(const Channel& channel, const DigitEditor& editor)
 {
+    return editor.has_invalid_text(channel.voltage) || editor.has_invalid_text(channel.current_limit) ||
+        editor.has_invalid_text(channel.ovp) || editor.has_invalid_text(channel.ocp);
+}
+
+void draw_channel(Widgets& ui, Dashboard& dashboard, Channel& channel, float width, double now)
+{
+    auto& editor = dashboard.editor;
     const auto before = channel.draft();
     const float start = ImGui::GetCursorScreenPos().x;
     const auto& style = ImGui::GetStyle();
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(channel.name);
+    if (dashboard.shortcuts.selected(channel)) {
+        ImGui::TextColored(key_selection, "%s", channel.name);
+    } else {
+        ImGui::TextUnformatted(channel.name);
+    }
     same_line_at_right(start, width, 2.0f * ImGui::GetFrameHeight() + style.ItemSpacing.x + button_width("-"));
     draw_regulation(ui, channel);
     ImGui::SameLine();
@@ -208,20 +220,21 @@ void draw_channel(Widgets& ui, DigitEditor& editor, Channel& channel, float widt
         channel.output_on = !channel.output_on;
     }
 
+    const bool blocked = invalid_draft(channel, editor);
     same_line_at_right(start, width, ImGui::GetFrameHeight() + style.ItemSpacing.x + button_width("Apply"));
-    draw_auto_apply(ui, channel, now);
+    draw_auto_apply(ui, channel, now, blocked);
     ImGui::SameLine();
-    ImGui::BeginDisabled(!channel.dirty());
+    ImGui::BeginDisabled(blocked || !channel.dirty());
     apply |= ui.button("Apply");
     ImGui::EndDisabled();
-    if (apply && channel.dirty()) {
+    if (apply && !blocked && channel.dirty()) {
         channel.apply();
     }
 }
 
-void draw_rail(Widgets& ui, Channel& channel, float width, float height, double now)
+void draw_rail(Widgets& ui, const DigitEditor& editor, Channel& channel, float width, float height, double now)
 {
-    advance_auto_apply(channel, now);
+    advance_auto_apply(channel, now, invalid_draft(channel, editor));
     std::array<char, 32> label;
     const char* regulation = channel.regulation == Regulation::cv ? "CV" : "CC";
     std::snprintf(label.data(), label.size(), ">\n%s\n%s%s###expand", channel.name,
@@ -251,7 +264,7 @@ float toolbar_width()
     const auto& style = ImGui::GetStyle();
     return button_width("IND") + button_width("PAR") + button_width("SER") +
         ImGui::CalcTextSize("Demo").x + button_width("Pin") + button_width("All off") +
-        button_width("X") + 4.0f * style.ItemSpacing.x;
+        button_width("X") + ImGui::CalcTextSize("C1PVD").x + 5.0f * style.ItemSpacing.x;
 }
 
 bool draw_toolbar(Widgets& ui, Dashboard& dashboard, bool pin_supported, float width)
@@ -264,6 +277,7 @@ bool draw_toolbar(Widgets& ui, Dashboard& dashboard, bool pin_supported, float w
         }
         if (segment(ui, choice.label, dashboard.mode == choice.mode) && dashboard.mode != choice.mode) {
             dashboard.mode = choice.mode;
+            dashboard.shortcuts.reset();
             for (auto& channel : dashboard.channels) {
                 channel.edited_at.reset();
             }
@@ -273,6 +287,11 @@ bool draw_toolbar(Widgets& ui, Dashboard& dashboard, bool pin_supported, float w
     ImGui::SameLine();
     ImGui::AlignTextToFramePadding();
     ImGui::TextDisabled("Demo");
+    const auto keys = dashboard.shortcuts.display();
+    if (!keys.empty()) {
+        ImGui::SameLine();
+        ImGui::TextColored(key_selection, "%.*s", static_cast<int>(keys.size()), keys.data());
+    }
     same_line_at_right(start, width, button_width("Pin") + button_width("All off") +
         button_width("X") + 2.0f * style.ItemSpacing.x);
 
@@ -289,9 +308,7 @@ bool draw_toolbar(Widgets& ui, Dashboard& dashboard, bool pin_supported, float w
     ImGui::SameLine();
     ImGui::PushStyleColor(ImGuiCol_Text, destructive);
     if (ui.button("All off")) {
-        for (auto& channel : dashboard.channels) {
-            channel.output_on = false;
-        }
+        dashboard.all_off();
     }
     ImGui::PopStyleColor();
     ImGui::SameLine();
@@ -301,6 +318,21 @@ bool draw_toolbar(Widgets& ui, Dashboard& dashboard, bool pin_supported, float w
 }
 
 } // namespace
+
+Channel& Dashboard::channel_for_key(int index)
+{
+    if (index >= 2 || mode == Mode::independent) {
+        return channels[index];
+    }
+    return channels[mode == Mode::parallel ? 3 : 4];
+}
+
+void Dashboard::all_off()
+{
+    for (auto& channel : channels) {
+        channel.output_on = false;
+    }
+}
 
 std::array<int, 6> Channel::draft() const
 {
@@ -355,14 +387,15 @@ DrawResult draw(Dashboard& dashboard, bool pin_supported)
     ImGui::Begin("##supply", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse);
 
-    auto& defaults = dashboard.channels;
-    std::array<Channel*, 3> visible{&defaults[0], &defaults[1], &defaults[2]};
+    std::array<Channel*, 3> visible{&dashboard.channel_for_key(0), &dashboard.channel_for_key(1),
+        &dashboard.channel_for_key(2)};
     std::size_t count = visible.size();
     if (dashboard.mode != Mode::independent) {
-        visible = {&defaults[dashboard.mode == Mode::parallel ? 3 : 4], &defaults[2], nullptr};
+        visible = {visible[0], visible[2], nullptr};
         count = 2;
     }
     const auto channels = std::span(visible).first(count);
+    dashboard.shortcuts.process(dashboard, channels);
     const auto expanded = std::ranges::count_if(channels, [](const Channel* channel) { return !channel->collapsed; });
     const auto& style = ImGui::GetStyle();
     ImGui::PushFont(nullptr, style.FontSizeBase + 1.0f);
@@ -400,9 +433,9 @@ DrawResult draw(Dashboard& dashboard, bool pin_supported)
             ImGui::TableNextColumn();
             ImGui::PushID(channel->name);
             if (channel->collapsed) {
-                draw_rail(ui, *channel, rail_width, body_height, ImGui::GetTime());
+                draw_rail(ui, dashboard.editor, *channel, rail_width, body_height, ImGui::GetTime());
             } else {
-                draw_channel(ui, dashboard.editor, *channel, channel_width, ImGui::GetTime());
+                draw_channel(ui, dashboard, *channel, channel_width, ImGui::GetTime());
             }
             ImGui::PopID();
         }
@@ -413,6 +446,7 @@ DrawResult draw(Dashboard& dashboard, bool pin_supported)
         ImGui::IsMouseClicked(ImGuiMouseButton_Left);
     const ImVec2 size{std::ceil(width + 2.0f * style.WindowPadding.x),
         std::ceil(ImGui::GetCursorPosY() - style.ItemSpacing.y + style.WindowPadding.y)};
+    dashboard.editor.focus_requested = nullptr;
     ImGui::End();
     return {size, start_drag, close};
 }

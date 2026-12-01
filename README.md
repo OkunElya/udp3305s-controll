@@ -16,9 +16,21 @@ cmake --build .scratch/gui-build --target udp3305s_control
 
 Drag any part of the window without a control to move it. Use the minus button to collapse a channel and click its vertical bar to reopen it. OVP and OCP stay visible whenever a channel is expanded.
 
-Click a digit and scroll to adjust that place. Clicking the field label restores the last selected place for its unit. Voltage fields share one remembered place and current fields share another across channels and modes. The arrow keys can move between places and adjust the selected place. Typing a numeral replaces the selected digit.
+Click a digit and scroll to adjust that place. Clicking the field label restores the last selected place for its unit. Voltage fields share one remembered place and current fields share another across channels and modes. Left and Right choose a digit, and Up and Down adjust it. Typing a numeral replaces the selected digit. Use Ctrl+A to select the whole value and type a replacement. Ctrl+C and Ctrl+V copy and paste whole values.
 
 Use Apply or Enter to commit the local draft. Each channel has an auto-apply checkbox beside Apply. Its fill tracks two seconds without edits before committing. IND, PAR and SER switch the simulated output layout, and CV and CC switch each output's simulated regulation state. Pin keeps the window above others on X11.
+
+### Key sequences
+
+Press the keys in order. The toolbar shows the sequence as you type. Esc clears a pending sequence.
+
+| Keys | Action |
+| --- | --- |
+| `C1`, `C2`, `C3` | Select a channel and expand it if collapsed. In PAR or SER, C1 and C2 select the combined output. |
+| `C1 V`, `C1 C` | Select all text in the voltage or current limit field. Arrow keys or the wheel resume digit editing at the remembered place. |
+| `C1 PV`, `C1 PC` | Select overvoltage or overcurrent protection. Follow with E to enable, D to disable, or T, Enter, or Space to toggle its draft checkbox. |
+| `C1 E`, `C1 D`, `C1 T` | Enable, disable, or toggle the selected output. |
+| `E`, `D`, `T` | Enable all visible outputs, disable all outputs, or turn everything off if any visible output is on and turn the visible outputs on otherwise. |
 
 Install the prototype as a single executable with embedded dependency notices.
 

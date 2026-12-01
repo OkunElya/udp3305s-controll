@@ -2,6 +2,7 @@
 
 #include "digit_editor.hpp"
 #include "imgui.h"
+#include "shortcuts.hpp"
 
 #include <array>
 #include <optional>
@@ -51,7 +52,11 @@ struct Dashboard {
         {"SER", false, Regulation::cv, 12.00, 0.240, {12000, 66000, Unit::volts}, {800, 5200, Unit::amps},
             {15000, 66000, Unit::volts}, {1100, 5200, Unit::amps}, true, true},
     }};
+    [[nodiscard]] Channel& channel_for_key(int index);
+    void all_off();
+
     DigitEditor editor;
+    Shortcuts shortcuts;
     Mode mode = Mode::independent;
     bool pinned = false;
 };

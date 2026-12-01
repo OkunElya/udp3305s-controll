@@ -5,6 +5,9 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
+#include <cmath>
+#include <string_view>
 
 namespace prototype {
 namespace {
@@ -91,8 +94,74 @@ void step_value(NumberField& field, int place, int steps)
         field.draft + static_cast<long long>(place) * steps, 0LL, static_cast<long long>(field.maximum)));
 }
 
+constexpr std::size_t text_capacity = 24;
+using Selection = DigitEditor::Selection;
+
+void update_replacement(NumberField& field, DigitEditor& editor)
+{
+    const auto text = std::string_view(editor.replacement);
+    editor.replacement_valid = false;
+    if (text.empty()) {
+        return;
+    }
+
+    double value = 0.0;
+    const auto end = text.data() + text.size();
+    const auto [parsed, error] = std::from_chars(text.data(), end, value, std::chars_format::fixed);
+    const double scaled = value * 1000.0;
+    if (error != std::errc{} || parsed != end || !std::isfinite(scaled) ||
+        scaled < 0.0 || scaled > field.maximum + 0.000001) {
+        return;
+    }
+    const int rounded = static_cast<int>(std::round(scaled));
+    if (std::abs(scaled - rounded) <= 0.000001 && rounded % lowest_place(field) == 0) {
+        field.draft = rounded;
+        editor.replacement_valid = true;
+    }
+}
+
+void paste(NumberField& field, DigitEditor& editor)
+{
+    const auto* clipboard = ImGui::GetClipboardText();
+    if (clipboard == nullptr) {
+        return;
+    }
+    auto text = std::string_view(clipboard);
+    const auto first = text.find_first_not_of(" \t\r\n");
+    const auto last = text.find_last_not_of(" \t\r\n");
+    if (first == text.npos || last - first + 1 > text_capacity) {
+        return;
+    }
+    text = text.substr(first, last - first + 1);
+    if (editor.selection == Selection::digit || editor.replacement_valid) {
+        editor.replacement_start = field.draft;
+    }
+    editor.selection = Selection::text;
+    editor.replacement = text;
+    update_replacement(field, editor);
+}
+
 bool edit_from_keyboard(NumberField& field, DigitEditor& editor)
 {
+    if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_A)) {
+        editor.select_all(field);
+        return false;
+    }
+    if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_C)) {
+        const NumberText number(field);
+        ImGui::SetClipboardText(editor.selection == Selection::digit ? number.text.data() :
+            editor.replacement.c_str());
+        return false;
+    }
+    if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_V)) {
+        paste(field, editor);
+        return false;
+    }
+
+    const auto& io = ImGui::GetIO();
+    if (io.KeyCtrl || io.KeyAlt || io.KeySuper) {
+        return false;
+    }
     int place = editor.selected_place(field);
     if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) {
         editor.select(field, std::min(place * 10, highest_place(field)));
@@ -102,23 +171,50 @@ bool edit_from_keyboard(NumberField& field, DigitEditor& editor)
     }
     place = editor.selected_place(field);
     if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) {
+        editor.select(field, place);
         step_value(field, place, 1);
     }
     if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) {
+        editor.select(field, place);
         step_value(field, place, -1);
     }
-    for (int digit = 0; digit <= 9; ++digit) {
-        if (ImGui::IsKeyPressed(static_cast<ImGuiKey>(ImGuiKey_0 + digit), false) ||
-            ImGui::IsKeyPressed(static_cast<ImGuiKey>(ImGuiKey_Keypad0 + digit), false)) {
+
+    for (const ImWchar character : io.InputQueueCharacters) {
+        const bool numeral = character >= '0' && character <= '9';
+        if (editor.selection == Selection::digit && numeral) {
             const int previous = field.draft / place % 10;
-            step_value(field, place, digit - previous);
-            break;
+            step_value(field, place, character - '0' - previous);
+        } else if (editor.selection != Selection::digit && (numeral || character == '.')) {
+            if (editor.selection == Selection::all) {
+                editor.replacement.clear();
+                editor.selection = Selection::text;
+            }
+            if (editor.replacement.size() < text_capacity) {
+                editor.replacement += static_cast<char>(character);
+                update_replacement(field, editor);
+            }
         }
     }
+    if (editor.selection != Selection::digit && ImGui::IsKeyPressed(ImGuiKey_Backspace)) {
+        if (editor.selection == Selection::all) {
+            editor.replacement.clear();
+            editor.selection = Selection::text;
+        } else if (!editor.replacement.empty()) {
+            editor.replacement.pop_back();
+        }
+        update_replacement(field, editor);
+    }
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        editor.select(field, place);
         field.draft = field.applied;
     }
-    return ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
+    const bool enter = ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
+        ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
+    if (enter && !editor.has_invalid_text(field)) {
+        editor.select(field, place);
+        return true;
+    }
+    return false;
 }
 
 } // namespace
@@ -128,10 +224,37 @@ void DigitEditor::select(NumberField& field, int place)
     if (selected != &field || (place != 0 && selected_place(field) != place)) {
         wheel_remainder = 0.0f;
     }
+    if (selected != &field || place != 0) {
+        if (selected != nullptr && has_invalid_text(*selected)) {
+            selected->draft = replacement_start;
+        }
+        selection = Selection::digit;
+    }
     selected = &field;
     if (place != 0) {
         (field.unit == Unit::volts ? voltage_place : current_place) = place;
     }
+}
+
+void DigitEditor::select_all(NumberField& field, bool request_focus)
+{
+    select(field);
+    if (selection == Selection::digit) {
+        replacement = NumberText(field).text.data();
+        replacement_valid = true;
+    }
+    if (replacement_valid) {
+        replacement_start = field.draft;
+    }
+    selection = Selection::all;
+    if (request_focus) {
+        focus_requested = &field;
+    }
+}
+
+bool DigitEditor::has_invalid_text(const NumberField& field) const
+{
+    return selected == &field && selection != Selection::digit && !replacement_valid;
 }
 
 int DigitEditor::selected_place(const NumberField& field) const
@@ -144,6 +267,10 @@ NumberEdit edit_number(const char* id, NumberField& field, DigitEditor& editor,
     float width, bool label_hovered)
 {
     const auto& style = ImGui::GetStyle();
+    const bool requested = editor.focus_requested == &field;
+    if (requested) {
+        ImGui::SetKeyboardFocusHere();
+    }
     ImGui::InvisibleButton(id, {width, ImGui::GetFrameHeight()}, ImGuiButtonFlags_EnableNav);
     const auto lower = ImGui::GetItemRectMin();
     const auto upper = ImGui::GetItemRectMax();
@@ -153,20 +280,25 @@ NumberEdit edit_number(const char* id, NumberField& field, DigitEditor& editor,
         const NumberText number(field);
         const int digit = number.digit_at(ImGui::GetIO().MousePos.x - origin.x);
         editor.select(field, digit < 0 ? 0 : number.place_at(digit));
-    } else if (ImGui::IsItemFocused()) {
+    } else if (editor.focus_requested == nullptr && ImGui::IsItemFocused()) {
         editor.select(field);
     }
 
     const bool selected = editor.selected == &field;
+    const bool focused = requested || (editor.focus_requested == nullptr && ImGui::IsItemFocused());
     bool apply = false;
     if (selected) {
-        if (hovered || label_hovered) {
+        if (hovered || label_hovered || (focused && ImGui::IsWindowHovered())) {
             editor.wheel_remainder += ImGui::GetIO().MouseWheel;
             const int steps = static_cast<int>(editor.wheel_remainder);
             editor.wheel_remainder -= steps;
-            step_value(field, editor.selected_place(field), steps);
+            if (steps != 0) {
+                const int place = editor.selected_place(field);
+                editor.select(field, place);
+                step_value(field, place, steps);
+            }
         }
-        if (ImGui::IsItemFocused()) {
+        if (focused) {
             // Keep the arrows within the editor while Tab still navigates between controls.
             for (const ImGuiKey key : {ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_UpArrow,
                      ImGuiKey_DownArrow, ImGuiKey_Escape}) {
@@ -177,17 +309,33 @@ NumberEdit edit_number(const char* id, NumberField& field, DigitEditor& editor,
     }
 
     auto* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(lower, upper, ImGui::GetColorU32(
-        selected ? ImGuiCol_FrameBgActive : hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg),
-        style.FrameRounding);
+    const auto background = editor.has_invalid_text(field)
+        ? ImGui::GetColorU32(ImVec4(0.33f, 0.20f, 0.20f, 1.0f))
+        : ImGui::GetColorU32(selected ? ImGuiCol_FrameBgActive :
+            hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg);
+    draw->AddRectFilled(lower, upper, background, style.FrameRounding);
     const NumberText number(field);
-    if (selected) {
+    const bool whole = selected && editor.selection != Selection::digit;
+    const char* text = whole ? editor.replacement.c_str() : number.text.data();
+    const float text_width = ImGui::CalcTextSize(text).x;
+    const float available = width - 2.0f * style.FramePadding.x;
+    const float text_x = origin.x - std::max(0.0f, text_width - available);
+    draw->PushClipRect(lower, upper, true);
+    if (whole && editor.selection == Selection::all) {
+        draw->AddRectFilled({text_x, origin.y - 1.0f},
+            {text_x + text_width, origin.y + ImGui::GetFontSize() + 1.0f},
+            ImGui::GetColorU32(ImGuiCol_TextSelectedBg), 1.0f);
+    } else if (whole && focused) {
+        draw->AddLine({text_x + text_width, origin.y},
+            {text_x + text_width, origin.y + ImGui::GetFontSize()}, ImGui::GetColorU32(ImGuiCol_Text));
+    } else if (selected && editor.selection == Selection::digit) {
         const int digit = number.index_of(editor.selected_place(field));
         draw->AddRectFilled({origin.x + number.digit_x(digit), origin.y - 1.0f},
             {origin.x + number.digit_x(digit + 1), origin.y + ImGui::GetFontSize() + 1.0f},
             ImGui::GetColorU32(ImGuiCol_TextSelectedBg), 1.0f);
     }
-    draw->AddText(origin, ImGui::GetColorU32(ImGuiCol_Text), number.text.data());
+    draw->AddText({text_x, origin.y}, ImGui::GetColorU32(ImGuiCol_Text), text);
+    draw->PopClipRect();
     if (!selected) {
         ImGui::SetItemTooltip("Click a digit, then use the wheel to adjust it.");
     }

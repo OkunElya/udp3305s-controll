@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 namespace prototype {
 
 enum class Unit { volts, amps };
@@ -14,10 +16,19 @@ struct NumberField {
 };
 
 struct DigitEditor {
+    enum class Selection { digit, all, text };
+
     void select(NumberField& field, int place = 0);
+    void select_all(NumberField& field, bool request_focus = false);
+    [[nodiscard]] bool has_invalid_text(const NumberField& field) const;
     [[nodiscard]] int selected_place(const NumberField& field) const;
 
     NumberField* selected = nullptr;
+    NumberField* focus_requested = nullptr;
+    Selection selection = Selection::digit;
+    std::string replacement;
+    bool replacement_valid = true;
+    int replacement_start = 0;
     int voltage_place = 10;
     int current_place = 1;
     float wheel_remainder = 0.0f;

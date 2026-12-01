@@ -24,7 +24,7 @@ file(READ "${imgui}/LICENSE.txt" imgui_license)
 file(READ "${vendor}/glfw/LICENSE.md" glfw_license)
 configure_file(licenses.hpp.in licenses.hpp @ONLY)
 
-add_executable(udp3305s_control main.cpp dashboard.cpp digit_editor.cpp)
+add_executable(udp3305s_control main.cpp dashboard.cpp digit_editor.cpp shortcuts.cpp)
 target_compile_features(udp3305s_control PRIVATE cxx_std_20)
 target_compile_options(udp3305s_control PRIVATE -Wall -Wextra -Wpedantic)
 target_include_directories(udp3305s_control PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")

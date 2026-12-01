@@ -22,15 +22,18 @@ Use Apply or Enter to commit the local draft. Each channel has an auto-apply che
 
 ### Key sequences
 
-Press the keys in order. The toolbar shows the sequence as you type. Esc clears a pending sequence.
+Press the keys in order. The toolbar shows the selected output and field, and keeps that context after Apply or Enter. Esc cancels an unfinished sequence.
 
 | Keys | Action |
 | --- | --- |
-| `C1`, `C2`, `C3` | Select a channel and expand it if collapsed. In PAR or SER, C1 and C2 select the combined output. |
-| `C1 V`, `C1 C` | Select all text in the voltage or current limit field. Arrow keys or the wheel resume digit editing at the remembered place. |
-| `C1 PV`, `C1 PC` | Select overvoltage or overcurrent protection. Follow with E to enable, D to disable, or T, Enter, or Space to toggle its draft checkbox. |
-| `C1 E`, `C1 D`, `C1 T` | Enable, disable, or toggle the selected output. |
+| `O1`, `O2`, `O3` | Select and expand a channel. O1 and O2 use independent mode. O3 works in the current mode. |
+| `OP`, `OS` | Switch to parallel or series and select the combined output. |
+| `V`, `C` | Select all text in the selected output’s voltage or current limit field. Arrow keys or the wheel resume digit editing at the remembered place. |
+| `PV`, `PC` | Select overvoltage or overcurrent protection. Follow with E to enable, D to disable, or T, Enter, or Space to toggle its draft checkbox. |
+| `O1 E`, `O1 D`, `O1 T` | Enable, disable, or toggle the selected output. |
 | `E`, `D`, `T` | Enable all visible outputs, disable all outputs, or turn everything off if any visible output is on and turn the visible outputs on otherwise. |
+
+For example, type `O1V3.2` and press Enter. Then type `C 4.5` and press Enter to set the current limit on the same channel.
 
 Install the prototype as a single executable with embedded dependency notices.
 

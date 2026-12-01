@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <span>
+#include <stdexcept>
 
 namespace prototype {
 namespace {
@@ -12,6 +13,7 @@ constexpr ImVec4 active{0.52f, 0.82f, 0.67f, 1.0f};
 constexpr ImVec4 current_limited{0.92f, 0.76f, 0.48f, 1.0f};
 constexpr ImVec4 destructive{0.97f, 0.63f, 0.59f, 1.0f};
 constexpr ImVec4 key_selection{0.60f, 0.81f, 0.99f, 1.0f};
+constexpr ImVec4 selected_channel{0.20f, 0.39f, 0.55f, 1.0f};
 constexpr double auto_apply_seconds = 2.0;
 
 struct Widgets {
@@ -51,9 +53,11 @@ void same_line_at_right(float row_start, float row_width, float item_width)
     ImGui::SetCursorScreenPos({std::max(cursor.x, row_start + row_width - item_width), cursor.y});
 }
 
-bool number_row(Widgets& ui, DigitEditor& editor, const char* label, const char* unit,
-    NumberField& field, bool* enabled = nullptr)
+bool number_row(Widgets& ui, Dashboard& dashboard, Channel& channel, Setting setting,
+    const char* label, const char* unit, bool* enabled = nullptr)
 {
+    auto& editor = dashboard.editor;
+    auto& field = channel.setting(setting);
     const auto& style = ImGui::GetStyle();
     const auto row = ImGui::GetCursorScreenPos();
     const float label_width = std::max(ImGui::CalcTextSize("I limit").x,
@@ -69,7 +73,8 @@ bool number_row(Widgets& ui, DigitEditor& editor, const char* label, const char*
     const bool label_hovered = ui.observe();
     ImGui::GetWindowDrawList()->AddText({label_pos.x, label_pos.y + style.FramePadding.y},
         ImGui::GetColorU32(ImGuiCol_Text), label);
-    if (ImGui::IsItemClicked()) {
+    const bool clicked_label = ImGui::IsItemClicked();
+    if (clicked_label) {
         editor.select(field);
         ImGui::SetKeyboardFocusHere();
     }
@@ -80,6 +85,9 @@ bool number_row(Widgets& ui, DigitEditor& editor, const char* label, const char*
     const float width = ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(unit).x - style.ItemSpacing.x;
     const auto edit = edit_number("##value", field, editor, width, label_hovered);
     ui.pointer_over_control |= edit.hovered;
+    if (clicked_label || edit.selected_now) {
+        dashboard.shortcuts.select_field(channel, setting);
+    }
     ImGui::SameLine();
     ImGui::TextDisabled("%s", unit);
     ImGui::PopID();
@@ -182,15 +190,18 @@ void draw_channel(Widgets& ui, Dashboard& dashboard, Channel& channel, float wid
 {
     auto& editor = dashboard.editor;
     const auto before = channel.draft();
-    const float start = ImGui::GetCursorScreenPos().x;
+    const auto start = ImGui::GetCursorScreenPos();
     const auto& style = ImGui::GetStyle();
     ImGui::AlignTextToFramePadding();
     if (dashboard.shortcuts.selected(channel)) {
-        ImGui::TextColored(key_selection, "%s", channel.name);
-    } else {
-        ImGui::TextUnformatted(channel.name);
+        const auto text_width = ImGui::CalcTextSize(channel.name).x;
+        const float side_padding = style.FramePadding.x;
+        ImGui::GetWindowDrawList()->AddRectFilled({start.x - 2.0f, start.y},
+            {start.x + text_width + side_padding, start.y + ImGui::GetFrameHeight()},
+            ImGui::GetColorU32(selected_channel), style.FrameRounding);
     }
-    same_line_at_right(start, width, 2.0f * ImGui::GetFrameHeight() + style.ItemSpacing.x + button_width("-"));
+    ImGui::TextUnformatted(channel.name);
+    same_line_at_right(start.x, width, 2.0f * ImGui::GetFrameHeight() + style.ItemSpacing.x + button_width("-"));
     draw_regulation(ui, channel);
     ImGui::SameLine();
     if (ui.button("-")) {
@@ -199,12 +210,12 @@ void draw_channel(Widgets& ui, Dashboard& dashboard, Channel& channel, float wid
     ImGui::SetItemTooltip("Collapse %s", channel.name);
 
     draw_readings(channel);
-    bool apply = number_row(ui, editor, "V set", "V", channel.voltage);
-    apply |= number_row(ui, editor, "I limit", "A", channel.current_limit);
+    bool apply = number_row(ui, dashboard, channel, Setting::voltage, "V set", "V");
+    apply |= number_row(ui, dashboard, channel, Setting::current, "I limit", "A");
     ImGui::Separator();
     ImGui::TextDisabled("Protection");
-    apply |= number_row(ui, editor, "OVP", "V", channel.ovp, &channel.ovp_enabled);
-    apply |= number_row(ui, editor, "OCP", "A", channel.ocp, &channel.ocp_enabled);
+    apply |= number_row(ui, dashboard, channel, Setting::ovp, "OVP", "V", &channel.ovp_enabled);
+    apply |= number_row(ui, dashboard, channel, Setting::ocp, "OCP", "A", &channel.ocp_enabled);
 
     if (before != channel.draft()) {
         channel.edited_at = now;
@@ -221,7 +232,7 @@ void draw_channel(Widgets& ui, Dashboard& dashboard, Channel& channel, float wid
     }
 
     const bool blocked = invalid_draft(channel, editor);
-    same_line_at_right(start, width, ImGui::GetFrameHeight() + style.ItemSpacing.x + button_width("Apply"));
+    same_line_at_right(start.x, width, ImGui::GetFrameHeight() + style.ItemSpacing.x + button_width("Apply"));
     draw_auto_apply(ui, channel, now, blocked);
     ImGui::SameLine();
     ImGui::BeginDisabled(blocked || !channel.dirty());
@@ -232,14 +243,15 @@ void draw_channel(Widgets& ui, Dashboard& dashboard, Channel& channel, float wid
     }
 }
 
-void draw_rail(Widgets& ui, const DigitEditor& editor, Channel& channel, float width, float height, double now)
+void draw_rail(Widgets& ui, Dashboard& dashboard, Channel& channel, float width, float height, double now)
 {
-    advance_auto_apply(channel, now, invalid_draft(channel, editor));
+    advance_auto_apply(channel, now, invalid_draft(channel, dashboard.editor));
     std::array<char, 32> label;
     const char* regulation = channel.regulation == Regulation::cv ? "CV" : "CC";
     std::snprintf(label.data(), label.size(), ">\n%s\n%s%s###expand", channel.name,
         channel.output_on ? "ON\n" : "OFF", channel.output_on ? regulation : "");
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_Button, dashboard.shortcuts.selected(channel) ?
+        selected_channel : ImVec4(0, 0, 0, 0));
     if (ui.button(label.data(), {width, height})) {
         channel.collapsed = false;
     }
@@ -259,12 +271,47 @@ constexpr ModeChoice choices[] = {
     {Mode::series, "SER", "CH1 and CH2 in series"},
 };
 
-float toolbar_width()
+float context_width(ShortcutContext context)
+{
+    if (context.output.empty()) {
+        return ImGui::CalcTextSize("Demo").x;
+    }
+    float width = ImGui::CalcTextSize(
+        context.output.data(), context.output.data() + context.output.size()).x;
+    width += ImGui::CalcTextSize(context.field.empty() ? " -" : " - ").x;
+    if (!context.field.empty()) {
+        width += ImGui::CalcTextSize(context.field.data(), context.field.data() + context.field.size()).x;
+    }
+    return width;
+}
+
+float toolbar_width(ShortcutContext context)
 {
     const auto& style = ImGui::GetStyle();
     return button_width("IND") + button_width("PAR") + button_width("SER") +
-        ImGui::CalcTextSize("Demo").x + button_width("Pin") + button_width("All off") +
-        button_width("X") + ImGui::CalcTextSize("C1PVD").x + 5.0f * style.ItemSpacing.x;
+        button_width("Pin") + button_width("All off") +
+        button_width("X") + 4.0f * style.ItemSpacing.x + context_width(context);
+}
+
+void draw_context(ShortcutContext context)
+{
+    if (context.output.empty()) {
+        ImGui::TextDisabled("Demo");
+        return;
+    }
+    if (context.output.starts_with("CH")) {
+        ImGui::TextUnformatted("Ch");
+        ImGui::SameLine(0, 0.0f);
+        ImGui::TextColored(key_selection, "%c", context.output.back());
+    } else {
+        ImGui::TextColored(key_selection, "%.*s", static_cast<int>(context.output.size()), context.output.data());
+    }
+    ImGui::SameLine(0, 0.0f);
+    if (context.field.empty()) {
+        ImGui::TextDisabled(" -");
+    } else {
+        ImGui::Text(" - %.*s", static_cast<int>(context.field.size()), context.field.data());
+    }
 }
 
 bool draw_toolbar(Widgets& ui, Dashboard& dashboard, bool pin_supported, float width)
@@ -275,23 +322,14 @@ bool draw_toolbar(Widgets& ui, Dashboard& dashboard, bool pin_supported, float w
         if (choice.mode != Mode::independent) {
             ImGui::SameLine(0, 0.0f);
         }
-        if (segment(ui, choice.label, dashboard.mode == choice.mode) && dashboard.mode != choice.mode) {
-            dashboard.mode = choice.mode;
-            dashboard.shortcuts.reset();
-            for (auto& channel : dashboard.channels) {
-                channel.edited_at.reset();
-            }
+        if (segment(ui, choice.label, dashboard.mode == choice.mode)) {
+            dashboard.set_mode(choice.mode);
         }
         ImGui::SetItemTooltip("%s", choice.description);
     }
     ImGui::SameLine();
     ImGui::AlignTextToFramePadding();
-    ImGui::TextDisabled("Demo");
-    const auto keys = dashboard.shortcuts.display();
-    if (!keys.empty()) {
-        ImGui::SameLine();
-        ImGui::TextColored(key_selection, "%.*s", static_cast<int>(keys.size()), keys.data());
-    }
+    draw_context(dashboard.shortcuts.context());
     same_line_at_right(start, width, button_width("Pin") + button_width("All off") +
         button_width("X") + 2.0f * style.ItemSpacing.x);
 
@@ -319,12 +357,30 @@ bool draw_toolbar(Widgets& ui, Dashboard& dashboard, bool pin_supported, float w
 
 } // namespace
 
-Channel& Dashboard::channel_for_key(int index)
+Channel& Dashboard::output(Output target)
 {
-    if (index >= 2 || mode == Mode::independent) {
-        return channels[index];
+    return channels[static_cast<std::size_t>(target)];
+}
+
+std::array<Channel*, 3> Dashboard::visible_outputs()
+{
+    if (mode == Mode::independent) {
+        return {&output(Output::ch1), &output(Output::ch2), &output(Output::ch3)};
     }
-    return channels[mode == Mode::parallel ? 3 : 4];
+    return {&output(mode == Mode::parallel ? Output::parallel : Output::series), &output(Output::ch3), nullptr};
+}
+
+void Dashboard::set_mode(Mode next)
+{
+    if (mode == next) {
+        return;
+    }
+    mode = next;
+    shortcuts.reset();
+    editor.clear();
+    for (auto& channel : channels) {
+        channel.edited_at.reset();
+    }
 }
 
 void Dashboard::all_off()
@@ -337,6 +393,17 @@ void Dashboard::all_off()
 std::array<int, 6> Channel::draft() const
 {
     return {voltage.draft, current_limit.draft, ovp.draft, ocp.draft, ovp_enabled, ocp_enabled};
+}
+
+NumberField& Channel::setting(Setting field)
+{
+    switch (field) {
+        case Setting::voltage: return voltage;
+        case Setting::current: return current_limit;
+        case Setting::ovp: return ovp;
+        case Setting::ocp: return ocp;
+    }
+    throw std::invalid_argument("Unknown prototype setting");
 }
 
 bool Channel::dirty() const
@@ -387,15 +454,10 @@ DrawResult draw(Dashboard& dashboard, bool pin_supported)
     ImGui::Begin("##supply", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse);
 
-    std::array<Channel*, 3> visible{&dashboard.channel_for_key(0), &dashboard.channel_for_key(1),
-        &dashboard.channel_for_key(2)};
-    std::size_t count = visible.size();
-    if (dashboard.mode != Mode::independent) {
-        visible = {visible[0], visible[2], nullptr};
-        count = 2;
-    }
+    dashboard.shortcuts.process(dashboard);
+    const auto visible = dashboard.visible_outputs();
+    const std::size_t count = visible.back() != nullptr ? visible.size() : visible.size() - 1;
     const auto channels = std::span(visible).first(count);
-    dashboard.shortcuts.process(dashboard, channels);
     const auto expanded = std::ranges::count_if(channels, [](const Channel* channel) { return !channel->collapsed; });
     const auto& style = ImGui::GetStyle();
     ImGui::PushFont(nullptr, style.FontSizeBase + 1.0f);
@@ -409,9 +471,10 @@ DrawResult draw(Dashboard& dashboard, bool pin_supported)
         button_width("Apply") + 2.0f * style.ItemSpacing.x;
     const float channel_width = std::max(readout_width + style.ItemSpacing.x + power_width, actions_width);
     const float dividers = (count - 1) * 2.0f * style.CellPadding.x;
+    const float toolbar = toolbar_width(dashboard.shortcuts.context());
     const float rail_width = std::max(button_width("CH1"),
-        (toolbar_width() - dividers - expanded * channel_width) / std::max(1.0f, float(count - expanded)));
-    const float width = std::max(toolbar_width(),
+        (toolbar - dividers - expanded * channel_width) / std::max(1.0f, float(count - expanded)));
+    const float width = std::max(toolbar,
         expanded * channel_width + (count - expanded) * rail_width + dividers);
     const float body_height = expanded > 0
         ? 6.0f * ImGui::GetFrameHeightWithSpacing() + readout_height +
@@ -433,7 +496,7 @@ DrawResult draw(Dashboard& dashboard, bool pin_supported)
             ImGui::TableNextColumn();
             ImGui::PushID(channel->name);
             if (channel->collapsed) {
-                draw_rail(ui, dashboard.editor, *channel, rail_width, body_height, ImGui::GetTime());
+                draw_rail(ui, dashboard, *channel, rail_width, body_height, ImGui::GetTime());
             } else {
                 draw_channel(ui, dashboard, *channel, channel_width, ImGui::GetTime());
             }

@@ -11,6 +11,7 @@ namespace prototype {
 
 enum class Regulation { cv, cc };
 enum class Mode { independent, parallel, series };
+enum class Output { ch1, ch2, ch3, parallel, series };
 
 struct Channel {
     const char* name;
@@ -32,6 +33,7 @@ struct Channel {
 
     [[nodiscard]] std::array<int, 6> draft() const;
     [[nodiscard]] bool dirty() const;
+    [[nodiscard]] NumberField& setting(Setting field);
     void apply();
 };
 
@@ -52,7 +54,9 @@ struct Dashboard {
         {"SER", false, Regulation::cv, 12.00, 0.240, {12000, 66000, Unit::volts}, {800, 5200, Unit::amps},
             {15000, 66000, Unit::volts}, {1100, 5200, Unit::amps}, true, true},
     }};
-    [[nodiscard]] Channel& channel_for_key(int index);
+    [[nodiscard]] Channel& output(Output target);
+    [[nodiscard]] std::array<Channel*, 3> visible_outputs();
+    void set_mode(Mode next);
     void all_off();
 
     DigitEditor editor;

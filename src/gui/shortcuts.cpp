@@ -18,14 +18,28 @@ bool next_state(bool present, char action)
     return action == 'E' || (action == 'T' && !present);
 }
 
-void act_on_outputs(Dashboard& dashboard, std::span<Channel* const> visible, char action)
+std::string_view field_label(Setting field)
 {
+    switch (field) {
+        case Setting::voltage: return "Voltage";
+        case Setting::current: return "Current";
+        case Setting::ovp: return "OVP";
+        case Setting::ocp: return "OCP";
+    }
+    return {};
+}
+
+void act_on_outputs(Dashboard& dashboard, char action)
+{
+    const auto visible = dashboard.visible_outputs();
     const bool any_on = std::ranges::any_of(visible, [](const Channel* channel) {
-        return channel->output_on;
+        return channel != nullptr && channel->output_on;
     });
     if (next_state(any_on, action)) {
         for (auto* channel : visible) {
-            channel->output_on = true;
+            if (channel != nullptr) {
+                channel->output_on = true;
+            }
         }
     } else {
         dashboard.all_off();
@@ -45,22 +59,77 @@ void Shortcuts::reset()
 {
     step_ = Step::idle;
     channel_ = nullptr;
-    keys_.clear();
-    show_until_ = 0.0;
+    field_.reset();
 }
 
-std::string_view Shortcuts::display() const
+void Shortcuts::select_field(Channel& channel, Setting field)
 {
-    if (step_ != Step::idle || ImGui::GetTime() < show_until_) {
-        return keys_;
-    }
-    return {};
-}
-
-void Shortcuts::complete()
-{
+    channel_ = &channel;
+    field_ = field;
     step_ = Step::idle;
-    show_until_ = ImGui::GetTime() + 1.5;
+}
+
+ShortcutContext Shortcuts::context() const
+{
+    if (step_ == Step::output) {
+        return {"Output", {}};
+    }
+    if (channel_ == nullptr) {
+        return {};
+    }
+    if (step_ == Step::protection_kind) {
+        return {channel_->name, "Protection"};
+    }
+    return {channel_->name, field_ ? field_label(*field_) : std::string_view{}};
+}
+
+void Shortcuts::focus_field(Dashboard& dashboard, Setting field)
+{
+    field_ = field;
+    channel_->collapsed = false;
+    dashboard.editor.select_all(channel_->setting(field), true);
+}
+
+bool Shortcuts::output_key(Dashboard& dashboard, char key)
+{
+    Output target;
+    switch (key) {
+        case '1': target = Output::ch1; break;
+        case '2': target = Output::ch2; break;
+        case '3': target = Output::ch3; break;
+        case 'P': target = Output::parallel; break;
+        case 'S': target = Output::series; break;
+        default: return false;
+    }
+
+    if (target != Output::ch3) {
+        dashboard.set_mode(target == Output::parallel ? Mode::parallel :
+            target == Output::series ? Mode::series : Mode::independent);
+    }
+    channel_ = &dashboard.output(target);
+    channel_->collapsed = false;
+    field_.reset();
+    step_ = Step::channel;
+
+    // Moving the output selection leaves the old numeric field.
+    dashboard.editor.clear();
+    auto& gui = *ImGui::GetCurrentContext();
+    ImGui::SetNavID(0, ImGuiNavLayer_Main, gui.CurrentFocusScopeId, ImRect{});
+    return true;
+}
+
+bool Shortcuts::channel_key(Dashboard& dashboard, char key)
+{
+    if (key == 'V' || key == 'C') {
+        focus_field(dashboard, key == 'V' ? Setting::voltage : Setting::current);
+        step_ = Step::idle;
+        return true;
+    }
+    if (key == 'P') {
+        step_ = Step::protection_kind;
+        return true;
+    }
+    return false;
 }
 
 void Shortcuts::act_on_target(char action)
@@ -75,46 +144,31 @@ void Shortcuts::act_on_target(char action)
             channel_->edited_at = ImGui::GetTime();
         }
     }
-    complete();
+    step_ = Step::idle;
 }
 
-bool Shortcuts::character(Dashboard& dashboard, std::span<Channel* const> visible, char key)
+bool Shortcuts::character(Dashboard& dashboard, char key)
 {
+    if (key == 'O') {
+        step_ = Step::output;
+        return true;
+    }
     switch (step_) {
         case Step::idle:
-            if (key == 'C') {
-                keys_ = "C";
-                step_ = Step::channel_number;
-                return true;
-            }
             if (is_action(key)) {
-                keys_ = key;
-                act_on_outputs(dashboard, visible, key);
-                complete();
+                act_on_outputs(dashboard, key);
                 return true;
             }
-            return false;
+            return channel_ != nullptr && channel_key(dashboard, key);
 
-        case Step::channel_number:
-            if (key >= '1' && key <= '3') {
-                channel_ = &dashboard.channel_for_key(key - '1');
-                channel_->collapsed = false;
-                keys_ += key;
-                step_ = Step::channel;
+        case Step::output:
+            if (output_key(dashboard, key)) {
                 return true;
             }
             break;
 
         case Step::channel:
-            if (key == 'V' || key == 'C') {
-                keys_ += key;
-                dashboard.editor.select_all(key == 'V' ? channel_->voltage : channel_->current_limit, true);
-                complete();
-                return true;
-            }
-            if (key == 'P') {
-                keys_ += key;
-                step_ = Step::protection_kind;
+            if (channel_key(dashboard, key)) {
                 return true;
             }
             [[fallthrough]];
@@ -122,9 +176,6 @@ bool Shortcuts::character(Dashboard& dashboard, std::span<Channel* const> visibl
         case Step::ovp:
         case Step::ocp:
             if (is_action(key) || key == ' ') {
-                if (key != ' ') {
-                    keys_ += key;
-                }
                 act_on_target(key == ' ' ? 'T' : key);
                 if (key == ' ') {
                     consume_activate_key(ImGuiKey_Space);
@@ -133,30 +184,24 @@ bool Shortcuts::character(Dashboard& dashboard, std::span<Channel* const> visibl
             }
             if ((step_ == Step::ovp || step_ == Step::ocp) &&
                 ((key >= '0' && key <= '9') || key == '.')) {
-                complete();
+                step_ = Step::idle;
                 return false;
             }
             break;
 
         case Step::protection_kind:
             if (key == 'V' || key == 'C') {
-                keys_ += key;
                 step_ = key == 'V' ? Step::ovp : Step::ocp;
-                dashboard.editor.select_all(key == 'V' ? channel_->ovp : channel_->ocp, true);
+                focus_field(dashboard, key == 'V' ? Setting::ovp : Setting::ocp);
                 return true;
             }
             break;
     }
-    if (key == 'C' && step_ != Step::channel_number) {
-        keys_ = "C";
-        step_ = Step::channel_number;
-    } else {
-        reset();
-    }
+    step_ = Step::idle;
     return true;
 }
 
-void Shortcuts::process(Dashboard& dashboard, std::span<Channel* const> visible)
+void Shortcuts::process(Dashboard& dashboard)
 {
     auto& io = ImGui::GetIO();
     if (!ImGui::IsWindowFocused()) {
@@ -166,17 +211,17 @@ void Shortcuts::process(Dashboard& dashboard, std::span<Channel* const> visible)
         (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_V) || io.MouseWheel != 0.0f ||
             ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_RightArrow) ||
             ImGui::IsKeyPressed(ImGuiKey_UpArrow) || ImGui::IsKeyPressed(ImGuiKey_DownArrow))) {
-        complete();
+        step_ = Step::idle;
     }
     if (io.KeyCtrl || io.KeyAlt || io.KeySuper) {
         return;
     }
     if (step_ != Step::idle && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        reset();
+        step_ = Step::idle;
     }
     if (step_ != Step::idle && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
         ImGui::SetKeyOwner(ImGuiKey_Escape, ImGui::GetID("##key-sequence"), ImGuiInputFlags_LockThisFrame);
-        reset();
+        step_ = Step::idle;
         return;
     }
 
@@ -189,7 +234,7 @@ void Shortcuts::process(Dashboard& dashboard, std::span<Channel* const> visible)
                 continue;
             }
         }
-        if (text > 127 || !character(dashboard, visible, key)) {
+        if (text > 127 || !character(dashboard, key)) {
             io.InputQueueCharacters[remaining++] = text;
         }
     }

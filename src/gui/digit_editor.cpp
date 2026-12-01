@@ -252,6 +252,17 @@ void DigitEditor::select_all(NumberField& field, bool request_focus)
     }
 }
 
+void DigitEditor::clear()
+{
+    if (selected != nullptr && has_invalid_text(*selected)) {
+        selected->draft = replacement_start;
+    }
+    selected = nullptr;
+    focus_requested = nullptr;
+    selection = Selection::digit;
+    wheel_remainder = 0.0f;
+}
+
 bool DigitEditor::has_invalid_text(const NumberField& field) const
 {
     return selected == &field && selection != Selection::digit && !replacement_valid;
@@ -276,7 +287,10 @@ NumberEdit edit_number(const char* id, NumberField& field, DigitEditor& editor,
     const auto upper = ImGui::GetItemRectMax();
     const ImVec2 origin{lower.x + style.FramePadding.x, lower.y + style.FramePadding.y};
     const bool hovered = ImGui::IsMouseHoveringRect(lower, upper);
-    if (ImGui::IsItemClicked()) {
+    const bool clicked = ImGui::IsItemClicked();
+    const bool newly_focused = editor.focus_requested == nullptr && ImGui::IsItemFocused() &&
+        editor.selected != &field;
+    if (clicked) {
         const NumberText number(field);
         const int digit = number.digit_at(ImGui::GetIO().MousePos.x - origin.x);
         editor.select(field, digit < 0 ? 0 : number.place_at(digit));
@@ -339,7 +353,7 @@ NumberEdit edit_number(const char* id, NumberField& field, DigitEditor& editor,
     if (!selected) {
         ImGui::SetItemTooltip("Click a digit, then use the wheel to adjust it.");
     }
-    return {hovered, apply};
+    return {hovered, apply, clicked || newly_focused};
 }
 
 } // namespace prototype

@@ -1,7 +1,6 @@
 #pragma once
 
-#include <span>
-#include <string>
+#include <optional>
 #include <string_view>
 
 namespace prototype {
@@ -9,24 +8,33 @@ namespace prototype {
 struct Channel;
 struct Dashboard;
 
+enum class Setting { voltage, current, ovp, ocp };
+
+struct ShortcutContext {
+    std::string_view output;
+    std::string_view field;
+};
+
 class Shortcuts {
 public:
-    void process(Dashboard& dashboard, std::span<Channel* const> visible);
+    void process(Dashboard& dashboard);
     void reset();
-    [[nodiscard]] std::string_view display() const;
+    void select_field(Channel& channel, Setting field);
+    [[nodiscard]] ShortcutContext context() const;
     [[nodiscard]] bool selected(const Channel& channel) const { return channel_ == &channel; }
 
 private:
-    enum class Step { idle, channel_number, channel, protection_kind, ovp, ocp };
+    enum class Step { idle, output, channel, protection_kind, ovp, ocp };
 
-    bool character(Dashboard& dashboard, std::span<Channel* const> visible, char key);
+    bool character(Dashboard& dashboard, char key);
+    bool output_key(Dashboard& dashboard, char key);
+    bool channel_key(Dashboard& dashboard, char key);
+    void focus_field(Dashboard& dashboard, Setting field);
     void act_on_target(char action);
-    void complete();
 
     Step step_ = Step::idle;
     Channel* channel_ = nullptr;
-    std::string keys_;
-    double show_until_ = 0.0;
+    std::optional<Setting> field_;
 };
 
 } // namespace prototype

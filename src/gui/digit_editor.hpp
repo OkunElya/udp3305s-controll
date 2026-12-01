@@ -20,6 +20,7 @@ struct DigitEditor {
 
     void select(NumberField& field, int place = 0);
     void select_all(NumberField& field, bool request_focus = false);
+    void clear();
     [[nodiscard]] bool has_invalid_text(const NumberField& field) const;
     [[nodiscard]] int selected_place(const NumberField& field) const;
 
@@ -37,6 +38,7 @@ struct DigitEditor {
 struct NumberEdit {
     bool hovered;
     bool apply;
+    bool selected_now;
 };
 
 // Draw a fixed-point field at the current cursor position.

@@ -332,20 +332,29 @@ NumberEdit edit_number(const char* id, NumberField& field, DigitEditor& editor,
     const float available = width - 2.0f * style.FramePadding.x;
     const float text_x = origin.x - std::max(0.0f, text_width - available);
     draw->PushClipRect(lower, upper, true);
+    float selection_start = text_x;
+    float selection_end = text_x;
     if (whole && editor.selection == Selection::all) {
-        draw->AddRectFilled({text_x, origin.y - 1.0f},
-            {text_x + text_width, origin.y + ImGui::GetFontSize() + 1.0f},
-            ImGui::GetColorU32(ImGuiCol_TextSelectedBg), 1.0f);
+        selection_end += text_width;
     } else if (whole && focused) {
         draw->AddLine({text_x + text_width, origin.y},
             {text_x + text_width, origin.y + ImGui::GetFontSize()}, ImGui::GetColorU32(ImGuiCol_Text));
     } else if (selected && editor.selection == Selection::digit) {
         const int digit = number.index_of(editor.selected_place(field));
-        draw->AddRectFilled({origin.x + number.digit_x(digit), origin.y - 1.0f},
-            {origin.x + number.digit_x(digit + 1), origin.y + ImGui::GetFontSize() + 1.0f},
+        selection_start += number.digit_x(digit);
+        selection_end += number.digit_x(digit + 1);
+    }
+    if (selection_end > selection_start) {
+        draw->AddRectFilled({selection_start, origin.y - 1.0f},
+            {selection_end, origin.y + ImGui::GetFontSize() + 1.0f},
             ImGui::GetColorU32(ImGuiCol_TextSelectedBg), 1.0f);
     }
     draw->AddText({text_x, origin.y}, ImGui::GetColorU32(ImGuiCol_Text), text);
+    if (selection_end > selection_start) {
+        draw->PushClipRect({selection_start, lower.y}, {selection_end, upper.y}, true);
+        draw->AddText({text_x, origin.y}, ImGui::GetColorU32({1.0f, 1.0f, 1.0f, 1.0f}), text);
+        draw->PopClipRect();
+    }
     draw->PopClipRect();
     if (!selected) {
         ImGui::SetItemTooltip("Click a digit, then use the wheel to adjust it.");

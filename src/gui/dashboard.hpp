@@ -2,6 +2,7 @@
 
 #include "digit_editor.hpp"
 #include "imgui.h"
+#include "preferences.hpp"
 #include "shortcuts.hpp"
 #include "supply_session.hpp"
 
@@ -13,7 +14,6 @@ namespace prototype {
 using Mode = udp3305s::SupplyMode;
 using Output = udp3305s::Output;
 using Regulation = udp3305s::Regulation;
-enum class Theme { dark, light };
 
 struct Channel {
     Channel(Output output, const char* label, int volts, int amps, int ovp_limit, int ocp_limit,
@@ -47,7 +47,7 @@ struct Channel {
 };
 
 struct Dashboard {
-    Dashboard();
+    explicit Dashboard(Preferences preferences);
     Dashboard(const Dashboard&) = delete;
     Dashboard& operator=(const Dashboard&) = delete;
 
@@ -68,16 +68,10 @@ struct Dashboard {
     DigitEditor editor;
     Shortcuts shortcuts;
     Mode mode = Mode::independent;
-    Theme theme = Theme::dark;
-    std::array<ImVec4, 3> channel_tints{{
-        {0.0f, 1.0f, 1.0f, 0.08f},
-        {1.0f, 1.0f, 0.0f, 0.08f},
-        {1.0f, 0.0f, 1.0f, 0.08f},
-    }};
+    Preferences preferences;
     SessionState connection;
     std::vector<std::filesystem::path> devices;
     std::string discovery_error;
-    std::filesystem::path device;
     bool demo = false;
     bool pinned = false;
 

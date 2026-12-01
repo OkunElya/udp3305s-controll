@@ -14,7 +14,9 @@ cmake --build .scratch/gui-build --target udp3305s_control
 
 Open **Menu → Connection** and select the supply’s `/dev/usbtmcN` entry. The app identifies the supply and reads its current state before enabling controls. **Menu → Theme** offers Dark and Light. **Menu → Connection → Demo** opens the simulated outputs.
 
-Open **Menu → Channel colors** and click an output’s swatch to change its tint. Use the picker’s alpha bar to set the opacity. Zero alpha removes the tint. Out1 starts cyan, Out2 yellow, and Out3 magenta. Colors apply for the current session.
+Open **Menu → Channel colors** and click an output’s swatch to change its tint. Use the picker’s alpha bar to set the opacity. Zero alpha removes the tint. Out1 starts cyan, Out2 yellow, and Out3 magenta.
+
+The app saves the theme, tints, and last connection choice in `udp3305s_control.settings` next to the executable. Install the executable in a writable directory to save preferences. At launch it reopens Demo, stays disconnected, or looks for the last connected supply by its serial number. Reconnecting reads the supply’s current state before enabling controls.
 
 Drag any part of the window without a control to move it. Use the minus button to collapse an output and click its vertical bar to reopen it. OVP and OCP stay visible whenever an output is expanded.
 

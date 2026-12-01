@@ -117,7 +117,13 @@ void Channel::update(const udp3305s::OutputState& state)
     update_field(ocp, state.overcurrent.threshold);
 }
 
-Dashboard::Dashboard() : channels(demo_channels()) {}
+Dashboard::Dashboard(Preferences saved) : channels(demo_channels()), preferences(std::move(saved))
+{
+    demo = preferences.connection == ConnectionPreference::demo;
+    if (preferences.connection == ConnectionPreference::usb) {
+        (void)submit(Reconnect{preferences.serial});
+    }
+}
 
 Channel& Dashboard::output(Output target)
 {
@@ -177,6 +183,10 @@ void Dashboard::synchronize()
         }
         select_after_mode_change_.reset();
     }
+    if (next.identity) {
+        preferences.connection = ConnectionPreference::usb;
+        preferences.serial = next.identity->serial;
+    }
     connection = std::move(next);
 }
 
@@ -204,7 +214,6 @@ void Dashboard::scan_devices()
 void Dashboard::connect(const std::filesystem::path& path)
 {
     if (submit(Connect{path})) {
-        device = path;
         demo = false;
         connection.reading.reset();
         connection.identity.reset();
@@ -219,6 +228,8 @@ void Dashboard::disconnect(bool use_demo)
 {
     if (submit(Disconnect{})) {
         demo = use_demo;
+        preferences.connection = demo ? ConnectionPreference::demo : ConnectionPreference::disconnected;
+        preferences.serial.clear();
         connection.reading.reset();
         connection.identity.reset();
         mode = Mode::independent;

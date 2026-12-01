@@ -16,7 +16,8 @@ constexpr auto poll_interval = std::chrono::milliseconds{300};
 
 bool changes_connection(const SupplyCommand& command)
 {
-    return std::holds_alternative<Connect>(command) || std::holds_alternative<Disconnect>(command);
+    return std::holds_alternative<Connect>(command) || std::holds_alternative<Reconnect>(command) ||
+        std::holds_alternative<Disconnect>(command);
 }
 
 void operate(PowerSupply& supply, const ApplySettings& command)
@@ -63,6 +64,7 @@ bool SupplySession::submit(SupplyCommand command)
     if (changes_connection(command)) {
         state_.reading.reset();
         state_.identity.reset();
+        state_.device.clear();
     }
     state_.busy = true;
     state_.error.clear();
@@ -75,11 +77,38 @@ void SupplySession::run(std::stop_token stop)
 {
     std::unique_ptr<udp3305s::LinuxUsbtmc> transport;
     std::unique_ptr<PowerSupply> supply;
+    std::filesystem::path device;
     auto next_poll = Clock::now();
 
     const auto close = [&] {
         supply.reset();
         transport.reset();
+        device.clear();
+    };
+    const auto connect = [&](const std::filesystem::path& path) {
+        close();
+        transport = std::make_unique<udp3305s::LinuxUsbtmc>(path);
+        supply = std::make_unique<PowerSupply>(*transport);
+        device = path;
+    };
+    const auto reconnect = [&](const std::string& serial) {
+        std::string detail;
+        for (const auto& path : udp3305s::discover_usb_supplies()) {
+            try {
+                connect(path);
+                if (supply->identity().serial == serial) {
+                    return;
+                }
+            } catch (const std::exception& failure) {
+                detail = failure.what();
+            }
+            close();
+        }
+        std::string message = "Saved supply " + serial + " is unavailable.";
+        if (!detail.empty()) {
+            message += " " + detail;
+        }
+        throw udp3305s::ProtocolError(message);
     };
 
     while (!stop.stop_requested()) {
@@ -104,9 +133,9 @@ void SupplySession::run(std::stop_token stop)
                 std::visit([&](const auto& action) {
                     using Action = std::remove_cvref_t<decltype(action)>;
                     if constexpr (std::is_same_v<Action, Connect>) {
-                        close();
-                        transport = std::make_unique<udp3305s::LinuxUsbtmc>(action.device);
-                        supply = std::make_unique<PowerSupply>(*transport);
+                        connect(action.device);
+                    } else if constexpr (std::is_same_v<Action, Reconnect>) {
+                        reconnect(action.serial);
                     } else if constexpr (std::is_same_v<Action, Disconnect>) {
                         close();
                     } else {
@@ -141,6 +170,7 @@ void SupplySession::run(std::stop_token stop)
             continue;
         }
         state_.reading = std::move(reading);
+        state_.device = device;
         if (supply) {
             state_.identity = supply->identity();
         } else {

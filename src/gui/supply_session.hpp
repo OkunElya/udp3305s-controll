@@ -13,16 +13,18 @@
 namespace prototype {
 
 struct Connect { std::filesystem::path device; };
+struct Reconnect { std::string serial; };
 struct Disconnect {};
 struct ApplySettings { udp3305s::Output output; udp3305s::OutputSettingsRequest settings; };
 struct SwitchOutput { udp3305s::Output output; bool enabled; };
 enum class SwitchAll { on, off, toggle };
-using SupplyCommand = std::variant<Connect, Disconnect, ApplySettings, SwitchOutput,
+using SupplyCommand = std::variant<Connect, Reconnect, Disconnect, ApplySettings, SwitchOutput,
     SwitchAll, udp3305s::SupplyMode>;
 
 struct SessionState {
     std::optional<udp3305s::Identity> identity;
     std::optional<udp3305s::SupplyState> reading;
+    std::filesystem::path device;
     std::string error;
     bool busy = false;
 };

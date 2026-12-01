@@ -373,11 +373,11 @@ void draw_context(ShortcutContext context, const Palette& colors)
 void draw_theme_menu(Dashboard& dashboard)
 {
     if (ImGui::BeginMenu("Theme")) {
-        if (ImGui::MenuItem("Dark", nullptr, dashboard.theme == Theme::dark)) {
-            dashboard.theme = Theme::dark;
+        if (ImGui::MenuItem("Dark", nullptr, dashboard.preferences.theme == Theme::dark)) {
+            dashboard.preferences.theme = Theme::dark;
         }
-        if (ImGui::MenuItem("Light", nullptr, dashboard.theme == Theme::light)) {
-            dashboard.theme = Theme::light;
+        if (ImGui::MenuItem("Light", nullptr, dashboard.preferences.theme == Theme::light)) {
+            dashboard.preferences.theme = Theme::light;
         }
         ImGui::EndMenu();
     }
@@ -395,7 +395,7 @@ void draw_connection_menu(Dashboard& dashboard)
         ImGui::TextDisabled("No USBTMC supply found");
     }
     for (const auto& device : dashboard.devices) {
-        const bool connected = state.reading && dashboard.device == device;
+        const bool connected = state.reading && state.device == device;
         if (ImGui::MenuItem(device.c_str(), nullptr, connected) && !connected) {
             dashboard.connect(device);
             break;
@@ -421,7 +421,7 @@ void draw_channel_colors(Dashboard& dashboard)
     }
     for (std::size_t index = 0; index < individual_outputs.size(); ++index) {
         const auto& channel = dashboard.output(individual_outputs[index]);
-        ImGui::ColorEdit4(channel.name, &dashboard.channel_tints[index].x,
+        ImGui::ColorEdit4(channel.name, dashboard.preferences.channel_tints[index].data(),
             ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreviewHalf);
     }
     ImGui::EndMenu();
@@ -462,7 +462,7 @@ void draw_menu(Widgets& ui, Dashboard& dashboard)
     }
     if (state.identity) {
         ImGui::SetItemTooltip("%s (%s)\nSerial %s · firmware %s", state.identity->model.c_str(),
-            dashboard.device.c_str(), state.identity->serial.c_str(), state.identity->firmware.c_str());
+            state.device.c_str(), state.identity->serial.c_str(), state.identity->firmware.c_str());
     } else if (!dashboard.demo) {
         ImGui::SetItemTooltip("%s", state.busy ? "Waiting for instrument" : "Supply disconnected");
     }
@@ -558,6 +558,7 @@ void set_theme(Theme theme)
         style.Colors[ImGuiCol_Button] = {0.84f, 0.88f, 0.92f, 1.0f};
         style.Colors[ImGuiCol_ButtonActive] = {0.65f, 0.79f, 0.92f, 1.0f};
         style.Colors[ImGuiCol_TextDisabled] = {0.34f, 0.38f, 0.42f, 1.0f};
+        style.Colors[ImGuiCol_TextSelectedBg] = {0.09f, 0.28f, 0.54f, 1.0f};
         return;
     }
     ImGui::StyleColorsDark();
@@ -609,7 +610,7 @@ DrawResult draw(Dashboard& dashboard, bool pin_supported)
             ImGui::GetTextLineHeightWithSpacing() + style.ItemSpacing.y
         : 4.0f * ImGui::GetTextLineHeightWithSpacing();
 
-    Widgets ui{dashboard.theme == Theme::dark ? dark : light, false, menu_open};
+    Widgets ui{dashboard.preferences.theme == Theme::dark ? dark : light, false, menu_open};
     const bool close = draw_toolbar(ui, dashboard, pin_supported, width);
     ImGui::Separator();
     if (!dashboard.connection.error.empty() && !dashboard.demo) {
@@ -634,8 +635,9 @@ DrawResult draw(Dashboard& dashboard, bool pin_supported)
             ImGui::TableNextColumn();
             const auto tint = std::ranges::find(individual_outputs, channel->id);
             if (tint != individual_outputs.end()) {
-                const auto color = dashboard.channel_tints[tint - individual_outputs.begin()];
-                ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, ImGui::GetColorU32(color));
+                const auto& color = dashboard.preferences.channel_tints[tint - individual_outputs.begin()];
+                ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg,
+                    ImGui::GetColorU32({color[0], color[1], color[2], color[3]}));
             }
             ImGui::PushID(channel->name);
             if (channel->collapsed) {

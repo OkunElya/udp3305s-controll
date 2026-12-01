@@ -6,6 +6,7 @@
 
 #include <GLFW/glfw3.h>
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <string_view>
@@ -64,7 +65,20 @@ private:
 
 void run(GLFWwindow* window)
 {
-    auto dashboard = prototype::Dashboard{};
+    using Clock = std::chrono::steady_clock;
+    const auto settings_path = prototype::preferences_path();
+    auto latest = prototype::load_preferences(settings_path);
+    auto dashboard = prototype::Dashboard{latest};
+    prototype::set_theme(latest.theme);
+    std::optional<Clock::time_point> save_at;
+    const auto save = [&] {
+        try {
+            prototype::save_preferences(settings_path, latest);
+        } catch (const std::exception& failure) {
+            std::fprintf(stderr, "%s\n", failure.what());
+        }
+        save_at.reset();
+    };
     WindowDrag drag;
     const bool pin_supported = glfwGetPlatform() == GLFW_PLATFORM_X11;
     bool pinned = false;
@@ -78,7 +92,7 @@ void run(GLFWwindow* window)
         }
 
         dashboard.synchronize();
-        const auto theme = dashboard.theme;
+        const auto theme = dashboard.preferences.theme;
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
@@ -115,10 +129,20 @@ void run(GLFWwindow* window)
             pinned = dashboard.pinned;
             glfwSetWindowAttrib(window, GLFW_FLOATING, pinned ? GLFW_TRUE : GLFW_FALSE);
         }
-        if (theme != dashboard.theme) {
-            prototype::set_theme(dashboard.theme);
+        if (theme != dashboard.preferences.theme) {
+            prototype::set_theme(dashboard.preferences.theme);
+        }
+        if (latest != dashboard.preferences) {
+            latest = dashboard.preferences;
+            save_at = Clock::now() + std::chrono::milliseconds{350};
+        }
+        if (save_at && Clock::now() >= *save_at) {
+            save();
         }
         glfwWaitEventsTimeout(1.0 / 60.0);
+    }
+    if (save_at) {
+        save();
     }
 }
 

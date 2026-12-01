@@ -6,15 +6,15 @@ The proposed first release is a standalone C++ Dear ImGui application for one US
 
 The PC connects to the rear USB Device port. On the connected Linux host, the instrument’s USB product string is `UNI-T DC Power Supply`, with VID:PID `0483:5740`. Its interface descriptor identifies USBTMC and Linux binds it to `usbtmc`. A live SCPI session as a regular user identified the UDP3305S-E and firmware 2.00 and confirmed the query framing. [UNI-T programming manual, p. 5][scpi-usb]
 
-| Output | Proposed first-release limits | Control |
+| Output | Verified entry limits | Control |
 | --- | --- | --- |
 | CH1, CH2 | 0–33 V, 0–5.2 A each | Independent setpoints, output switching, measurements and protection |
-| CH3 | 0–6 V, 0–3 A | Independent setpoints, output switching, measurements and protection in all supply modes |
-| Series | Pending verification | CH1 and CH2 form one logical output |
-| Parallel | Pending verification | CH1 and CH2 form one logical output |
+| CH3 | 0–6.2 V, 0–3.2 A | Independent setpoints, output switching, measurements and protection in all supply modes |
+| Series | 0–66 V, 0–5.2 A | CH1 and CH2 form one logical output |
+| Parallel | 0–33 V, 0–10.4 A | CH1 and CH2 form one logical output |
 | CH4 | Fixed 5 V USB output, rated 2 A | Reference label only. The published SCPI output and measurement commands address CH1–CH3, series and parallel |
 
-Use the model’s 10 mV voltage and 1 mA current resolution for nominal setpoints. The owner specified 33 V and 5.2 A as the independent CH1 and CH2 entry limits for this unit. Readbacks outside the entry limits remain visible at their reported values. Verify series and parallel limits, steps and terminal labels against the unit before enabling combined-output setpoint writes. [UNI-T UDP3305S-E specifications][model] [UNI-T user manual, pp. 5–7 and 16–19][user-manual] [UNI-T programming manual, pp. 16–19][scpi-output]
+Use the model’s 10 mV voltage and 1 mA current resolution for setpoints. The table records the entry limits reported by firmware 2.00 with all outputs off. The limits apply to programmed setpoints and protection thresholds. [UNI-T UDP3305S-E specifications][model] [UNI-T user manual, pp. 5–7 and 16–19][user-manual] [UNI-T programming manual, pp. 16–19][scpi-output]
 
 ## First-release workflows
 
@@ -59,7 +59,7 @@ Deliver the Linux USBTMC transport and typed instrument API with a small CMake-b
 
 ## Desktop layout prototype
 
-Use the channel-card concept's side-by-side layout with thin dividers. Keep protection controls open on each expanded channel. A collapsed channel becomes a narrow vertical bar with its name and output state, and the window resizes to fit. The prototype uses local sample data and UI-only interactions.
+Use the channel-card concept's side-by-side layout with thin dividers. Keep protection controls open on each expanded channel. A collapsed channel becomes a narrow vertical bar with its name and output state, and the window resizes to fit. The top menu provides themes and a Connection submenu for live USBTMC or Demo.
 
 [model]: https://uni-trendus.com/products/udp3305s-e
 [series]: https://instruments.uni-trend.com.cn/cate/98.html

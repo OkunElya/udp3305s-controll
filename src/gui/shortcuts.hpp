@@ -35,6 +35,7 @@ private:
     Step step_ = Step::idle;
     Channel* channel_ = nullptr;
     std::optional<Setting> field_;
+    int command_modifiers_ = 0;
 };
 
 } // namespace prototype

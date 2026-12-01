@@ -43,11 +43,11 @@ struct Dashboard {
     Dashboard& operator=(const Dashboard&) = delete;
 
     std::array<Channel, 5> channels{{
-        {"CH1", true, Regulation::cv, 5.00, 0.120, {5000, 33000, Unit::volts}, {800, 5200, Unit::amps},
+        {"Out1", true, Regulation::cv, 5.00, 0.120, {5000, 33000, Unit::volts}, {800, 5200, Unit::amps},
             {6000, 33000, Unit::volts}, {1000, 5200, Unit::amps}, true, true},
-        {"CH2", true, Regulation::cc, 2.81, 0.250, {3300, 33000, Unit::volts}, {250, 5200, Unit::amps},
+        {"Out2", true, Regulation::cc, 2.81, 0.250, {3300, 33000, Unit::volts}, {250, 5200, Unit::amps},
             {4000, 33000, Unit::volts}, {500, 5200, Unit::amps}, true, false},
-        {"CH3", false, Regulation::cv, 1.80, 0.090, {1800, 6000, Unit::volts}, {300, 3000, Unit::amps},
+        {"Out3", false, Regulation::cv, 1.80, 0.090, {1800, 6000, Unit::volts}, {300, 3000, Unit::amps},
             {2500, 6000, Unit::volts}, {500, 3000, Unit::amps}, true, false},
         {"PAR", false, Regulation::cv, 5.00, 0.370, {5000, 33000, Unit::volts}, {1500, 10400, Unit::amps},
             {6000, 33000, Unit::volts}, {2000, 10400, Unit::amps}, true, true},

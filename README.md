@@ -4,7 +4,7 @@ The project contains a Dear ImGui desktop prototype and a C++ communication libr
 
 ## Run the desktop prototype
 
-The prototype uses sample channel readings. Setpoint edits, protection changes and output buttons update only the prototype.
+The prototype uses sample output readings. Setpoint edits, protection changes and output buttons update only the prototype.
 
 Build with CMake 3.20 or newer, C and C++20 compilers, and OpenGL and desktop development headers. The default GLFW build enables X11 and Wayland. On Debian or Ubuntu, the desktop build dependencies include `libgl-dev`, `xorg-dev`, `libwayland-dev`, `libxkbcommon-dev` and `pkg-config`. Use `-DGLFW_BUILD_WAYLAND=OFF` for an X11-only build or `-DGLFW_BUILD_X11=OFF` for a Wayland-only build. Dear ImGui and GLFW sources are vendored for offline builds.
 
@@ -14,26 +14,26 @@ cmake --build .scratch/gui-build --target udp3305s_control
 .scratch/gui-build/udp3305s_control
 ```
 
-Drag any part of the window without a control to move it. Use the minus button to collapse a channel and click its vertical bar to reopen it. OVP and OCP stay visible whenever a channel is expanded.
+Drag any part of the window without a control to move it. Use the minus button to collapse an output and click its vertical bar to reopen it. OVP and OCP stay visible whenever an output is expanded.
 
-Click a digit and scroll to adjust that place. Clicking the field label restores the last selected place for its unit. Voltage fields share one remembered place and current fields share another across channels and modes. Left and Right choose a digit, and Up and Down adjust it. Typing a numeral replaces the selected digit. Use Ctrl+A to select the whole value and type a replacement. Ctrl+C and Ctrl+V copy and paste whole values.
+Click a digit and scroll to adjust that place. Clicking the field label restores the last selected place for its unit. Voltage fields share one remembered place and current fields share another across outputs and modes. Left and Right choose a digit, and Up and Down adjust it. Typing a numeral replaces the selected digit. Use Ctrl+A to select the whole value and type a replacement. Ctrl+C and Ctrl+V copy and paste whole values.
 
-Use Apply or Enter to commit the local draft. Each channel has an auto-apply checkbox beside Apply. Its fill tracks two seconds without edits before committing. IND, PAR and SER switch the simulated output layout, and CV and CC switch each output's simulated regulation state. Pin keeps the window above others on X11.
+Use Apply or Enter to commit the local draft. Each output has an auto-apply checkbox beside Apply. Its fill tracks two seconds without edits before committing. IND, PAR and SER switch the simulated output layout, and CV and CC switch each output's simulated regulation state. Pin keeps the window above others on X11.
 
 ### Key sequences
 
-Press the keys in order. The toolbar shows the selected output and field, and keeps that context after Apply or Enter. Esc cancels an unfinished sequence.
+Press the keys in order. On a Russian layout, press the keys at the corresponding Latin-letter positions. The toolbar shows the selected output and field, and keeps that context after Apply or Enter. Esc cancels an unfinished sequence.
 
 | Keys | Action |
 | --- | --- |
-| `O1`, `O2`, `O3` | Select and expand a channel. O1 and O2 use independent mode. O3 works in the current mode. |
+| `O1`, `O2`, `O3` | Select and expand Out1, Out2 or Out3. O1 and O2 use independent mode. O3 works in the current mode. |
 | `OP`, `OS` | Switch to parallel or series and select the combined output. |
 | `V`, `C` | Select all text in the selected output’s voltage or current limit field. Arrow keys or the wheel resume digit editing at the remembered place. |
 | `PV`, `PC` | Select overvoltage or overcurrent protection. Follow with E to enable, D to disable, or T, Enter, or Space to toggle its draft checkbox. |
 | `O1 E`, `O1 D`, `O1 T` | Enable, disable, or toggle the selected output. |
 | `E`, `D`, `T` | Enable all visible outputs, disable all outputs, or turn everything off if any visible output is on and turn the visible outputs on otherwise. |
 
-For example, type `O1V3.2` and press Enter. Then type `C 4.5` and press Enter to set the current limit on the same channel.
+For example, type `O1V3.2` and press Enter. Then type `C 4.5` and press Enter to set the current limit on Out1.
 
 Install the prototype as a single executable with embedded dependency notices.
 

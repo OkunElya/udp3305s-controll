@@ -72,7 +72,7 @@ void Shortcuts::select_field(Channel& channel, Setting field)
 ShortcutContext Shortcuts::context() const
 {
     if (step_ == Step::output) {
-        return {"Output", {}};
+        return {"Out", {}};
     }
     if (channel_ == nullptr) {
         return {};
@@ -175,11 +175,8 @@ bool Shortcuts::character(Dashboard& dashboard, char key)
 
         case Step::ovp:
         case Step::ocp:
-            if (is_action(key) || key == ' ') {
-                act_on_target(key == ' ' ? 'T' : key);
-                if (key == ' ') {
-                    consume_activate_key(ImGuiKey_Space);
-                }
+            if (is_action(key)) {
+                act_on_target(key);
                 return true;
             }
             if ((step_ == Step::ovp || step_ == Step::ocp) &&
@@ -203,50 +200,65 @@ bool Shortcuts::character(Dashboard& dashboard, char key)
 
 void Shortcuts::process(Dashboard& dashboard)
 {
+    constexpr int command_modifier_mask = ImGuiMod_Ctrl | ImGuiMod_Alt | ImGuiMod_Super;
     auto& io = ImGui::GetIO();
-    if (!ImGui::IsWindowFocused()) {
+    if (io.AppFocusLost || !ImGui::IsWindowFocused()) {
+        step_ = Step::idle;
+        command_modifiers_ = io.KeyMods & command_modifier_mask;
         return;
     }
-    if ((step_ == Step::ovp || step_ == Step::ocp) &&
-        (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_V) || io.MouseWheel != 0.0f ||
-            ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_RightArrow) ||
-            ImGui::IsKeyPressed(ImGuiKey_UpArrow) || ImGui::IsKeyPressed(ImGuiKey_DownArrow))) {
+    const auto protection_selected = [&] { return step_ == Step::ovp || step_ == Step::ocp; };
+    const auto toggle_selected = [&] { return step_ == Step::channel || protection_selected(); };
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) || (protection_selected() && io.MouseWheel != 0.0f)) {
         step_ = Step::idle;
-    }
-    if (io.KeyCtrl || io.KeyAlt || io.KeySuper) {
-        return;
-    }
-    if (step_ != Step::idle && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        step_ = Step::idle;
-    }
-    if (step_ != Step::idle && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-        ImGui::SetKeyOwner(ImGuiKey_Escape, ImGui::GetID("##key-sequence"), ImGuiInputFlags_LockThisFrame);
-        step_ = Step::idle;
-        return;
     }
 
-    int remaining = 0;
-    for (const ImWchar text : io.InputQueueCharacters) {
-        const auto key = static_cast<char>(text >= 'a' && text <= 'z' ? text - 'a' + 'A' : text);
-        if (text <= 127 && is_action(key)) {
-            const auto mapped = static_cast<ImGuiKey>(ImGuiKey_A + key - 'A');
-            if (ImGui::IsKeyDown(mapped) && !ImGui::IsKeyPressed(mapped, false)) {
-                continue;
+    // Keep press events in order with the text they generate. Command letters
+    // use key events because the typed characters depend on the input language.
+    io.InputQueueCharacters.resize(0);
+    for (const auto& event : ImGui::GetCurrentContext()->InputEventsTrail) {
+        if (event.Type == ImGuiInputEventType_Focus && !event.AppFocused.Focused) {
+            step_ = Step::idle;
+            command_modifiers_ = 0;
+        } else if (event.Type == ImGuiInputEventType_Text) {
+            const auto text = event.Text.Char;
+            if (command_modifiers_ == 0 && ((text >= '0' && text <= '9') || text == '.') &&
+                !character(dashboard, static_cast<char>(text))) {
+                io.InputQueueCharacters.push_back(static_cast<ImWchar>(text));
+            }
+        } else if (event.Type == ImGuiInputEventType_Key) {
+            const auto key = event.Key.Key;
+            if (key == ImGuiMod_Ctrl || key == ImGuiMod_Alt || key == ImGuiMod_Super) {
+                if (event.Key.Down) {
+                    command_modifiers_ |= key;
+                } else {
+                    command_modifiers_ &= ~key;
+                }
+            } else if (event.Key.Down) {
+                if (protection_selected() && ((command_modifiers_ == ImGuiMod_Ctrl && key == ImGuiKey_V) ||
+                    (command_modifiers_ == 0 && (key == ImGuiKey_LeftArrow || key == ImGuiKey_RightArrow ||
+                        key == ImGuiKey_UpArrow || key == ImGuiKey_DownArrow)))) {
+                    step_ = Step::idle;
+                }
+                if (command_modifiers_ != 0) {
+                    continue;
+                }
+                if (key >= ImGuiKey_A && key <= ImGuiKey_Z) {
+                    character(dashboard, static_cast<char>('A' + key - ImGuiKey_A));
+                } else if (key == ImGuiKey_Escape && step_ != Step::idle) {
+                    ImGui::SetKeyOwner(key, ImGui::GetID("##key-sequence"), ImGuiInputFlags_LockThisFrame);
+                    step_ = Step::idle;
+                } else if (toggle_selected() &&
+                    (key == ImGuiKey_Enter || key == ImGuiKey_KeypadEnter || key == ImGuiKey_Space)) {
+                    consume_activate_key(key);
+                    act_on_target('T');
+                }
             }
         }
-        if (text > 127 || !character(dashboard, key)) {
-            io.InputQueueCharacters[remaining++] = text;
-        }
     }
-    io.InputQueueCharacters.resize(remaining);
 
-    if (step_ == Step::channel || step_ == Step::ovp || step_ == Step::ocp) {
+    if (toggle_selected()) {
         for (const auto key : {ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Space}) {
-            if (ImGui::IsKeyPressed(key, false)) {
-                consume_activate_key(key);
-                act_on_target('T');
-                break;
-            }
             ImGui::SetKeyOwner(key, ImGui::GetID("##key-sequence"));
         }
     }

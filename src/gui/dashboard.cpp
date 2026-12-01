@@ -266,9 +266,9 @@ struct ModeChoice {
 };
 
 constexpr ModeChoice choices[] = {
-    {Mode::independent, "IND", "Independent channels"},
-    {Mode::parallel, "PAR", "CH1 and CH2 in parallel"},
-    {Mode::series, "SER", "CH1 and CH2 in series"},
+    {Mode::independent, "IND", "Independent outputs"},
+    {Mode::parallel, "PAR", "Out1 and Out2 in parallel"},
+    {Mode::series, "SER", "Out1 and Out2 in series"},
 };
 
 float context_width(ShortcutContext context)
@@ -299,8 +299,8 @@ void draw_context(ShortcutContext context)
         ImGui::TextDisabled("Demo");
         return;
     }
-    if (context.output.starts_with("CH")) {
-        ImGui::TextUnformatted("Ch");
+    if (context.output.size() == 4 && context.output.starts_with("Out")) {
+        ImGui::TextUnformatted("Out");
         ImGui::SameLine(0, 0.0f);
         ImGui::TextColored(key_selection, "%c", context.output.back());
     } else {
@@ -472,7 +472,7 @@ DrawResult draw(Dashboard& dashboard, bool pin_supported)
     const float channel_width = std::max(readout_width + style.ItemSpacing.x + power_width, actions_width);
     const float dividers = (count - 1) * 2.0f * style.CellPadding.x;
     const float toolbar = toolbar_width(dashboard.shortcuts.context());
-    const float rail_width = std::max(button_width("CH1"),
+    const float rail_width = std::max(button_width("Out1"),
         (toolbar - dividers - expanded * channel_width) / std::max(1.0f, float(count - expanded)));
     const float width = std::max(toolbar,
         expanded * channel_width + (count - expanded) * rail_width + dividers);

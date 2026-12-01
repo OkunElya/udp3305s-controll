@@ -6,8 +6,13 @@
 
 #include <GLFW/glfw3.h>
 
+#include <cmath>
 #include <cstdio>
 #include <string_view>
+
+#ifdef UDP3305S_HAVE_WAYLAND_MOVE
+extern "C" void udp3305s_wayland_move(GLFWwindow* window);
+#endif
 
 namespace {
 
@@ -16,9 +21,51 @@ void report_glfw_error(int code, const char* description)
     std::fprintf(stderr, "GLFW error %d: %s\n", code, description);
 }
 
+class WindowDrag {
+public:
+    void update(GLFWwindow* window, bool started)
+    {
+#ifdef UDP3305S_HAVE_WAYLAND_MOVE
+        if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) {
+            if (started) {
+                udp3305s_wayland_move(window);
+            }
+            return;
+        }
+#endif
+        if (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) != GLFW_PRESS) {
+            active_ = false;
+            return;
+        }
+        if (started) {
+            glfwGetCursorPos(window, &anchor_x_, &anchor_y_);
+            active_ = true;
+        }
+        if (active_) {
+            double cursor_x = 0.0;
+            double cursor_y = 0.0;
+            glfwGetCursorPos(window, &cursor_x, &cursor_y);
+            const int dx = static_cast<int>(std::lround(cursor_x - anchor_x_));
+            const int dy = static_cast<int>(std::lround(cursor_y - anchor_y_));
+            if (dx != 0 || dy != 0) {
+                int x = 0;
+                int y = 0;
+                glfwGetWindowPos(window, &x, &y);
+                glfwSetWindowPos(window, x + dx, y + dy);
+            }
+        }
+    }
+
+private:
+    double anchor_x_ = 0.0;
+    double anchor_y_ = 0.0;
+    bool active_ = false;
+};
+
 void run(GLFWwindow* window)
 {
     auto dashboard = prototype::Dashboard{};
+    WindowDrag drag;
     const bool pin_supported = glfwGetPlatform() == GLFW_PLATFORM_X11;
     const auto background = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
     bool pinned = false;
@@ -34,7 +81,11 @@ void run(GLFWwindow* window)
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
-        const auto desired = prototype::draw(dashboard, pin_supported);
+        const auto frame = prototype::draw(dashboard, pin_supported);
+        drag.update(window, frame.start_drag);
+        if (frame.close) {
+            glfwSetWindowShouldClose(window, GLFW_TRUE);
+        }
         ImGui::Render();
 
         int width = 0;
@@ -49,8 +100,8 @@ void run(GLFWwindow* window)
         int window_width = 0;
         int window_height = 0;
         glfwGetWindowSize(window, &window_width, &window_height);
-        const int desired_width = static_cast<int>(desired.x);
-        const int desired_height = static_cast<int>(desired.y);
+        const int desired_width = static_cast<int>(frame.size.x);
+        const int desired_height = static_cast<int>(frame.size.y);
         if (window_width != desired_width || window_height != desired_height) {
             glfwSetWindowSize(window, desired_width, desired_height);
         }
@@ -86,6 +137,7 @@ int main(int argc, char* argv[])
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
     glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
+    glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
     glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
     auto* window = glfwCreateWindow(580, 252, "UDP3305S-E", nullptr, nullptr);
     if (window == nullptr) {

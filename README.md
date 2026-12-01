@@ -14,7 +14,11 @@ cmake --build .scratch/gui-build --target udp3305s_control
 .scratch/gui-build/udp3305s_control
 ```
 
-Click the minus button to collapse a channel and click its vertical bar to reopen it. OVP and OCP stay visible whenever a channel is expanded. To edit a value, type it or focus the field and use the mouse wheel. Hold Shift for tenfold steps and use Apply or Enter to commit the local draft. Pin keeps the window above others on X11.
+Drag any part of the window without a control to move it. Use the minus button to collapse a channel and click its vertical bar to reopen it. OVP and OCP stay visible whenever a channel is expanded.
+
+Click a digit and scroll to adjust that place. Clicking the field label restores the last selected place for its unit. Voltage fields share one remembered place and current fields share another across channels and modes. The arrow keys can move between places and adjust the selected place. Typing a numeral replaces the selected digit.
+
+Use Apply or Enter to commit the local draft. Each channel has an auto-apply checkbox beside Apply. Its fill tracks two seconds without edits before committing. IND, PAR and SER switch the simulated output layout, and CV and CC switch each output's simulated regulation state. Pin keeps the window above others on X11.
 
 Install the prototype as a single executable with embedded dependency notices.
 

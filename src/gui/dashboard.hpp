@@ -1,26 +1,20 @@
 #pragma once
 
+#include "digit_editor.hpp"
 #include "imgui.h"
 
 #include <array>
+#include <optional>
 
 namespace prototype {
 
-struct NumberField {
-    NumberField(int value, int maximum, int precision);
-    void accept(int value);
-
-    int applied;
-    int maximum;
-    int precision;
-    std::array<char, 16> text{};
-    float wheel_remainder = 0.0f;
-};
+enum class Regulation { cv, cc };
+enum class Mode { independent, parallel, series };
 
 struct Channel {
     const char* name;
     bool output_on;
-    const char* regulation;
+    Regulation regulation;
     double measured_volts;
     double measured_amps;
     NumberField voltage;
@@ -32,21 +26,43 @@ struct Channel {
     bool collapsed = false;
     bool applied_ovp_enabled = ovp_enabled;
     bool applied_ocp_enabled = ocp_enabled;
+    bool auto_apply = false;
+    std::optional<double> edited_at = std::nullopt;
+
+    [[nodiscard]] std::array<int, 6> draft() const;
+    [[nodiscard]] bool dirty() const;
+    void apply();
 };
 
 struct Dashboard {
-    std::array<Channel, 3> channels{{
-        {"CH1", true, "CV", 5.00, 0.120, {5000, 33000, 2}, {800, 5200, 3},
-            {6000, 33000, 2}, {1000, 5200, 3}, true, true},
-        {"CH2", true, "CC", 2.81, 0.250, {3300, 33000, 2}, {250, 5200, 3},
-            {4000, 33000, 2}, {500, 5200, 3}, true, false},
-        {"CH3", false, "CV", 1.80, 0.090, {1800, 6000, 2}, {300, 3000, 3},
-            {2500, 6000, 2}, {500, 3000, 3}, true, false},
+    Dashboard() = default;
+    Dashboard(const Dashboard&) = delete;
+    Dashboard& operator=(const Dashboard&) = delete;
+
+    std::array<Channel, 5> channels{{
+        {"CH1", true, Regulation::cv, 5.00, 0.120, {5000, 33000, Unit::volts}, {800, 5200, Unit::amps},
+            {6000, 33000, Unit::volts}, {1000, 5200, Unit::amps}, true, true},
+        {"CH2", true, Regulation::cc, 2.81, 0.250, {3300, 33000, Unit::volts}, {250, 5200, Unit::amps},
+            {4000, 33000, Unit::volts}, {500, 5200, Unit::amps}, true, false},
+        {"CH3", false, Regulation::cv, 1.80, 0.090, {1800, 6000, Unit::volts}, {300, 3000, Unit::amps},
+            {2500, 6000, Unit::volts}, {500, 3000, Unit::amps}, true, false},
+        {"PAR", false, Regulation::cv, 5.00, 0.370, {5000, 33000, Unit::volts}, {1500, 10400, Unit::amps},
+            {6000, 33000, Unit::volts}, {2000, 10400, Unit::amps}, true, true},
+        {"SER", false, Regulation::cv, 12.00, 0.240, {12000, 66000, Unit::volts}, {800, 5200, Unit::amps},
+            {15000, 66000, Unit::volts}, {1100, 5200, Unit::amps}, true, true},
     }};
+    DigitEditor editor;
+    Mode mode = Mode::independent;
     bool pinned = false;
 };
 
+struct DrawResult {
+    ImVec2 size;
+    bool start_drag;
+    bool close;
+};
+
 void set_compact_style();
-[[nodiscard]] ImVec2 draw(Dashboard& dashboard, bool pin_supported);
+[[nodiscard]] DrawResult draw(Dashboard& dashboard, bool pin_supported);
 
 } // namespace prototype

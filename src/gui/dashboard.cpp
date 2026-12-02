@@ -501,6 +501,9 @@ void draw_connection_menu(Dashboard& dashboard)
     if (ImGui::MenuItem("Demo", nullptr, dashboard.demo) && !dashboard.demo) {
         dashboard.disconnect(true);
     }
+    ImGui::Separator();
+    ImGui::Checkbox("Auto-connect on startup", &dashboard.preferences.auto_connect);
+    ImGui::SetItemTooltip("Reconnect to the last USB supply by serial number");
     ImGui::EndMenu();
 }
 

@@ -24,7 +24,9 @@ Open **Menu → Connection** and select the supply’s `/dev/usbtmcN` entry. The
 
 Open **Menu → Channel colors** and click an output’s swatch to change its tint. Use the picker’s alpha bar to set the opacity. Zero alpha removes the tint. Out1 starts cyan, Out2 yellow, and Out3 magenta.
 
-The app saves the theme, tints, and last connection choice in `udp3305s_control.settings` next to the executable. Install the executable in a writable directory to save preferences. At launch it reopens Demo, stays disconnected, or looks for the last connected supply by its serial number. Reconnecting reads the supply’s current state before enabling controls.
+**Menu → Connection → Auto-connect on startup** controls whether the app reconnects to the last USB supply by serial number. It is checked by default. Disconnect ends the current session and keeps the remembered supply. Demo reopens if it was the last selected mode. Reconnecting reads the supply’s current state before enabling controls.
+
+The app saves preferences in `~/.local/share/udp3305s_control/settings`. An absolute `XDG_DATA_HOME` overrides `~/.local/share`. On first use of the new location, the app imports its previous settings from beside the executable.
 
 Drag any part of the window without a control to move it. Use the minus button to collapse an output and click its vertical bar to reopen it. OVP and OCP stay visible whenever an output is expanded.
 

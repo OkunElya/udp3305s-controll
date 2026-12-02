@@ -67,13 +67,21 @@ void run(GLFWwindow* window)
 {
     using Clock = std::chrono::steady_clock;
     const auto settings_path = prototype::preferences_path();
-    auto latest = prototype::load_preferences(settings_path);
+    auto [latest, migrated] = prototype::load_preferences(settings_path);
     auto dashboard = prototype::Dashboard{latest};
     prototype::set_theme(latest.theme);
     std::optional<Clock::time_point> save_at;
+    if (migrated) {
+        save_at = Clock::now();
+    }
+    if (settings_path.empty()) {
+        std::fputs("Could not locate the user data directory for settings.\n", stderr);
+    }
     const auto save = [&] {
         try {
-            prototype::save_preferences(settings_path, latest);
+            if (!settings_path.empty()) {
+                prototype::save_preferences(settings_path, latest);
+            }
         } catch (const std::exception& failure) {
             std::fprintf(stderr, "%s\n", failure.what());
         }

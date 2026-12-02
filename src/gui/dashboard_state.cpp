@@ -138,7 +138,7 @@ void Channel::update(const udp3305s::OutputState& state)
 Dashboard::Dashboard(Preferences saved) : channels(demo_channels()), preferences(std::move(saved))
 {
     demo = preferences.connection == ConnectionPreference::demo;
-    if (preferences.connection == ConnectionPreference::usb) {
+    if (!demo && preferences.auto_connect && !preferences.serial.empty()) {
         (void)submit(Reconnect{preferences.serial});
     }
 }
@@ -247,7 +247,6 @@ void Dashboard::disconnect(bool use_demo)
     if (submit(Disconnect{})) {
         demo = use_demo;
         preferences.connection = demo ? ConnectionPreference::demo : ConnectionPreference::disconnected;
-        preferences.serial.clear();
         connection.reading.reset();
         connection.identity.reset();
         mode = Mode::independent;

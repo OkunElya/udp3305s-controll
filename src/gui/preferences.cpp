@@ -53,6 +53,13 @@ std::optional<Preferences> read_preferences(const std::filesystem::path& path)
             }
         }
     }
+    // Keep the existing fields readable by older versions.
+    std::string setting;
+    float delay;
+    if (input >> setting && setting == "auto_apply_delay_seconds" && input >> delay &&
+        delay >= minimum_auto_apply_delay_seconds && delay <= maximum_auto_apply_delay_seconds) {
+        result.auto_apply_delay_seconds = delay;
+    }
     return result;
 }
 
@@ -114,6 +121,7 @@ void save_preferences(const std::filesystem::path& path, const Preferences& pref
     for (const auto& color : preferences.channel_tints) {
         data << color[0] << ' ' << color[1] << ' ' << color[2] << ' ' << color[3] << '\n';
     }
+    data << "auto_apply_delay_seconds " << preferences.auto_apply_delay_seconds << '\n';
     const auto contents = data.str();
     std::filesystem::create_directories(path.parent_path());
     auto temporary = path.string() + ".XXXXXX";

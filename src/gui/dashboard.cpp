@@ -25,7 +25,6 @@ constexpr Palette light{
     {0.10f, 0.36f, 0.23f, 1.0f}, {0.45f, 0.26f, 0.05f, 1.0f}, {0.67f, 0.18f, 0.14f, 1.0f},
     {0.11f, 0.35f, 0.61f, 1.0f}, {0.67f, 0.81f, 0.93f, 1.0f},
 };
-constexpr double auto_apply_seconds = 2.0;
 constexpr std::array individual_outputs{Output::ch1, Output::ch2, Output::ch3};
 
 struct Widgets {
@@ -276,11 +275,12 @@ float advance_auto_apply(Dashboard& dashboard, Channel& channel, double now, boo
         return 0.0f;
     }
     const double elapsed = now - *channel.edited_at;
-    if (elapsed >= auto_apply_seconds) {
+    const double delay = dashboard.preferences.auto_apply_delay_seconds;
+    if (elapsed >= delay) {
         dashboard.apply(channel);
         return 0.0f;
     }
-    return static_cast<float>(elapsed / auto_apply_seconds);
+    return static_cast<float>(elapsed / delay);
 }
 
 void draw_auto_apply(Widgets& ui, Dashboard& dashboard, Channel& channel, double now, bool blocked)
@@ -288,7 +288,7 @@ void draw_auto_apply(Widgets& ui, Dashboard& dashboard, Channel& channel, double
     if (ui.checkbox("##auto-apply", channel.auto_apply)) {
         channel.edited_at = now;
     }
-    ImGui::SetItemTooltip("Auto-apply after 2 seconds without edits");
+    ImGui::SetItemTooltip("Auto-apply after %.1f s without edits", dashboard.preferences.auto_apply_delay_seconds);
     const float progress = advance_auto_apply(dashboard, channel, now, blocked);
     if (progress > 0.0f) {
         const auto min = ImGui::GetItemRectMin();
@@ -507,17 +507,34 @@ void draw_connection_menu(Dashboard& dashboard)
     ImGui::EndMenu();
 }
 
-void draw_channel_colors(Dashboard& dashboard)
+void draw_settings(Dashboard& dashboard)
 {
-    if (!ImGui::BeginMenu("Channel colors")) {
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
+    ImGui::SetNextWindowSize({21.0f * ImGui::GetFontSize(), 0.0f});
+    if (!ImGui::BeginPopupModal("Settings", nullptr,
+            ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings)) {
         return;
     }
+
+    auto& preferences = dashboard.preferences;
+    ImGui::SetNextItemWidth(10.0f * ImGui::GetFontSize());
+    ImGui::SliderFloat("Auto-apply delay", &preferences.auto_apply_delay_seconds,
+        minimum_auto_apply_delay_seconds, maximum_auto_apply_delay_seconds, "%.1f s",
+        ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SeparatorText("Channel colors");
     for (std::size_t index = 0; index < individual_outputs.size(); ++index) {
         const auto& channel = dashboard.output(individual_outputs[index]);
-        ImGui::ColorEdit4(channel.name, dashboard.preferences.channel_tints[index].data(),
-            ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreviewHalf);
+        ImGui::SetNextItemWidth(16.7f * ImGui::GetFontSize());
+        ImGui::ColorEdit4(channel.name, preferences.channel_tints[index].data(),
+            ImGuiColorEditFlags_DisplayRGB | ImGuiColorEditFlags_Uint8 | ImGuiColorEditFlags_NoColorMarkers |
+            ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreviewHalf);
     }
-    ImGui::EndMenu();
+    ImGui::Spacing();
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - button_width("Done"));
+    if (ImGui::Button("Done")) {
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
 }
 
 bool handle_menu_escape()
@@ -561,18 +578,19 @@ void draw_menu(Widgets& ui, Dashboard& dashboard)
     }
     if (open) {
         dashboard.scan_devices();
-        ImGui::OpenPopup("Settings");
+        ImGui::OpenPopup("##toolbar-menu");
     }
-    if (ImGui::BeginPopup("Settings")) {
+    bool open_settings = false;
+    if (ImGui::BeginPopup("##toolbar-menu")) {
         draw_theme_menu(dashboard);
         draw_connection_menu(dashboard);
-        draw_channel_colors(dashboard);
+        open_settings = ImGui::MenuItem("Settings");
         ImGui::EndPopup();
     }
-    if (ImGui::IsPopupOpen("Settings")) {
-        ui.menu_open = true;
-        ImGui::SetKeyOwner(ImGuiKey_Escape, ImGui::GetID("##menu-escape"));
+    if (open_settings) {
+        ImGui::OpenPopup("Settings");
     }
+    ui.menu_open |= ImGui::IsPopupOpen("##toolbar-menu") || ImGui::IsPopupOpen("Settings");
 }
 
 bool draw_toolbar(Widgets& ui, Dashboard& dashboard, bool pin_supported, float width)
@@ -715,6 +733,16 @@ DrawResult draw(Dashboard& dashboard, bool pin_supported)
 
     Widgets ui{dashboard.preferences.theme == Theme::dark ? dark : light, false, menu_open};
     const bool close = draw_toolbar(ui, dashboard, pin_supported, width);
+    const bool settings_open = ImGui::IsPopupOpen("Settings");
+    const double now = ImGui::GetTime();
+    if (settings_open) {
+        // Give pending edits the full delay after leaving Settings.
+        for (auto& channel : dashboard.channels) {
+            if (channel.edited_at) {
+                channel.edited_at = now;
+            }
+        }
+    }
     ImGui::Separator();
     if (!dashboard.connection.error.empty() && !dashboard.demo) {
         ImGui::PushStyleColor(ImGuiCol_Text, ui.colors.destructive);
@@ -744,9 +772,9 @@ DrawResult draw(Dashboard& dashboard, bool pin_supported)
             }
             ImGui::PushID(channel->name);
             if (channel->collapsed) {
-                draw_rail(ui, dashboard, *channel, rail_width, body_height, ImGui::GetTime());
+                draw_rail(ui, dashboard, *channel, rail_width, body_height, now);
             } else {
-                draw_channel(ui, dashboard, *channel, channel_width, ImGui::GetTime());
+                draw_channel(ui, dashboard, *channel, channel_width, now);
             }
             ImGui::PopID();
         }
@@ -755,8 +783,16 @@ DrawResult draw(Dashboard& dashboard, bool pin_supported)
 
     const bool start_drag = ImGui::IsWindowHovered() && !ui.pointer_over_control &&
         ImGui::IsMouseClicked(ImGuiMouseButton_Left);
-    const ImVec2 size{std::ceil(width + 2.0f * style.WindowPadding.x),
+    ImVec2 size{std::ceil(width + 2.0f * style.WindowPadding.x),
         std::ceil(ImGui::GetCursorPosY() - style.ItemSpacing.y + style.WindowPadding.y)};
+    if (settings_open) {
+        const float settings_height = 8.0f * ImGui::GetFrameHeightWithSpacing() + 2.0f * style.WindowPadding.y;
+        size.y = std::max(size.y, std::ceil(settings_height));
+        draw_settings(dashboard);
+    }
+    if (ui.menu_open) {
+        ImGui::SetKeyOwner(ImGuiKey_Escape, ImGui::GetID("##menu-escape"));
+    }
     dashboard.editor.focus_requested = nullptr;
     ImGui::End();
     return {size, start_drag, close};

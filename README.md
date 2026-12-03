@@ -22,7 +22,7 @@ cmake --build .scratch/gui-build --target udp3305s_control
 
 Open **Menu → Connection** and select the supply’s `/dev/usbtmcN` entry. The app identifies the supply and reads its current state before enabling controls. **Menu → Theme** offers Dark and Light. **Menu → Connection → Demo** opens the simulated outputs.
 
-Open **Menu → Channel colors** and click an output’s swatch to change its tint. Use the picker’s alpha bar to set the opacity. Zero alpha removes the tint. Out1 starts cyan, Out2 yellow, and Out3 magenta.
+Open **Menu → Settings** to set the auto-apply delay and change output tints. Click an output’s swatch to open its picker. Use the alpha bar or the **A** field to adjust opacity. Zero alpha removes the tint. Out1 starts cyan, Out2 yellow, and Out3 magenta.
 
 **Menu → Connection → Auto-connect on startup** controls whether the app reconnects to the last USB supply by serial number. It is checked by default. Disconnect ends the current session and keeps the remembered supply. Demo reopens if it was the last selected mode. Reconnecting reads the supply’s current state before enabling controls.
 
@@ -32,7 +32,7 @@ Drag any part of the window without a control to move it. Use the minus button t
 
 Click a digit and scroll to adjust that place. Clicking the field label restores the last selected place for its unit. Voltage fields share one remembered place and current fields share another across outputs and modes. Left and Right choose a digit, and Up and Down adjust it. Typing a numeral replaces the selected digit. Use Ctrl+A to select the whole value and type a replacement. Ctrl+C and Ctrl+V copy and paste whole values.
 
-Use **Apply** or Enter to send edited setpoints and protection settings. The auto-apply checkbox beside Apply sends changes after two seconds without edits. The app verifies writes and refreshes the supply’s readings in the background. Output buttons switch the rails separately from Apply. CV and CC show the reported regulation state.
+Use **Apply** or Enter to send edited setpoints and protection settings. The auto-apply checkbox beside Apply uses the delay set in Settings. It defaults to two seconds and applies across outputs that have auto-apply enabled. Pending countdowns restart after closing Settings. The app verifies writes and refreshes the supply’s readings in the background. Output buttons switch the rails separately from Apply. CV and CC show the reported regulation state.
 
 Use **IND**, **PAR** and **SER** to switch modes after turning all outputs off. **Pin** keeps the window above others on X11. Disconnecting or closing the app leaves the supply’s outputs and settings as they are.
 
